@@ -208,3 +208,125 @@ tytuł, kategoria i „Pobierz aktualną treść z forum”. **Osobna strona `/t
 - `pnpm test`, `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm build`
 - `scripts/ragEval.ts` — identyczny zestaw dokumentów w kontekście przed/po Etapach 2 i 3
 - Smoke (dev): logowanie Discord, kafelki, czat ze streamem i thinkingiem, limit, usuwanie sesji, `/admin` zmiana roli; `enabled: false` → apka znika, `/tutorials` i `/api/tutorials/*` → 404
+
+---
+
+# Plan orkiestracji
+
+> Status: zaplanowane (2026-12-01), realizacja później. Oznaczenia jak wyżej: [ ] / [x] / [~]
+
+## Context
+
+Po refaktorze „mini-apki jako klocki” sterowanie jest rozproszone: każda trasa sama robi
+`verifyOrigin` + `requireAppRole`/`requireRoot`/`requireInternal`, a błędy kończą się różnie —
+nieobsłużony wyjątek (np. awaria bazy w `documentDelete`) to goły 500 bez śladu, fallback LLM i błąd
+w trakcie streamu to tylko `console.error` w logach Coolify. Widać wyłącznie błędy z n8n.
+
+Rozważone: orchestrator w LangGraph (Python + FastAPI) i przeniesienie wszystkiego do n8n. Decyzja
+(2026-12-01): **orchestrator = centrum sterowania (ops) w kodzie TS**, nie silnik wykonawczy.
+Logika zostaje w przetestowanym TypeScripcie; drzewo hub → apki → funkcjonalności staje się jawne
+(manifesty), każda trasa przechodzi przez jeden punkt (`defineFeature`), a każdy nieoczekiwany błąd
+trafia z adresem `apka › funkcjonalność › krok` do istniejącego **Error workflow** w n8n
+(mail domyślnie, Discord dla huba). LangGraph.js (nie Python) wraca na stół przy pierwszej apce-agencie.
+
+Decyzje użytkownika: orchestrator = ops; planowane apki: RAG, z własnymi danymi, agenci, narzędzia bez
+AI; błędy na Discord; zostajemy przy TS; drzewo funkcjonalności jawnie w manifeście; Error workflow
+dostaje gałąź Discord wybieraną parametrem, domyślnie mail jak dziś.
+
+## Docelowy kształt
+
+```
+apps/index.ts        HUB_FEATURES (admin, rag-internal) + APPS → manifest.features   ← drzewo
+server/feature.ts    defineFeature({ app, feature, access }, handler)                 ← orchestrator
+                       trace id → origin (mutacje) → auth/rola/internal → handler
+                       → nieoczekiwany wyjątek: reportError + 500 { error, traceId }
+server/errors.ts     reportError() → log w Coolify + emitEvent('system.error')  (nigdy nie rzuca)
+n8n Hub events       system.error → 202 → Error workflow (channel: 'discord')
+n8n Error workflow   input `channel` (puste = email) → Switch → mail | Discord (kanał ROOT)
+```
+
+Oczekiwane błędy (4xx, `IngestError`, brak uprawnień) nie są raportowane — tylko 5xx i wyjątki.
+
+## Etap A — Drzewo i orchestrator w kodzie (bez zmian zachowania dla użytkownika)
+
+- [ ] `apps/types.ts`: `features: readonly { id; label }[]` w `AppManifest`; `tutorials/manifest.ts`:
+      `chat`, `sessions`, `rate-limit`, `sources`, `documents` (etykiety PL)
+- [ ] `apps/index.ts`: `HUB_FEATURES` (`admin`, `rag-internal`), typy `FeatureOwner = AppId | 'hub'`,
+      `FeatureId<O>`, `getFeatureLabel`; test rejestru: unikalne id funkcjonalności
+- [ ] `server/errors.ts`: `reportError({ owner, feature, step?, traceId, err, userId?, path, method })`
+      — jedna linia `console.error` + `emitEvent` po odpowiedzi (`after()` z `next/server` —
+      zweryfikować w docs Next 16 przed użyciem), błąd wysyłki tylko logowany (bez pętli); stack ≤ 3000
+      znaków, bez treści requestu (PII) + testy
+- [ ] `server/events.ts`: zdarzenie `system.error`; koperta dostaje `traceId?` + test
+- [ ] `server/feature.ts`: `defineFeature(options, handler)` → handler Route Handlera `(request, ctx)`;
+      `access`: `{ roles }` (apka, przez `requireAppRole`) | `'root'` | `'internal'` (`requireInternal`);
+      `verifyOrigin` automatycznie dla metod ≠ GET/HEAD przy dostępie sesyjnym; kontekst handlera
+      `{ request, ctx, session?, trace }`; `trace.step(name, fn)` oznacza krok, w którym poleciał wyjątek;
+      500 → `{ error: 'Wystąpił nieoczekiwany błąd (kod: <8 znaków>).', traceId }` + testy (każdy
+      rodzaj dostępu, origin, 4xx bez raportu, wyjątek → raport z krokiem i 500)
+- [ ] Migracja tras na `defineFeature` (wzorzec: usunąć ręczne `verifyOrigin`/`require*`, zostawić logikę):
+      `server/chat/routes.ts` (4 handlery; `trace` przekazany do `createChatStream`),
+      `apps/tutorials/routes/{sources,documents,submit}.ts`, `server/rag/routes.ts` (`internal`),
+      `src/app/api/admin/users/[id]/route.ts`, `…/apps/[app]/route.ts` (`root`)
+- [ ] Błędy poza handlerem: `server/chat/stream.ts` (catch streamu → `reportError`, rozłączenie klienta
+      pomijane; zdarzenie SSE `error` niesie `traceId`), `server/ai/fallback.ts` (porażka primary →
+      raport kroku `llm-primary`, odpowiedź dalej z fallbacku)
+- [ ] Testy istniejących tras dostosowane (asercje statusów bez zmian merytorycznych)
+- [ ] Front: `common/api` (`requestJson`) i `chat` pokazują kod błędu w toaście/wiadomości
+- [ ] CLAUDE.md: reguła „każdy Route Handler przez `defineFeature`, funkcjonalność z manifestu”,
+      wiersze `server/feature.ts`, `server/errors.ts`; README
+- [ ] Weryfikacja: test / lint / tsc / build; lokalnie z `N8N_EVENTS_WEBHOOK_URL` pustym — wymuszony
+      wyjątek (np. zatrzymana baza) → 500 z kodem, linia w logu z `tutorials › documents › <krok>`
+
+## Etap B — n8n (zgodnie z zasadami CLAUDE.md: SDK → best practices → walidacja → test z pin data)
+
+- [ ] **Error workflow** (wspólny, tag `Common`): nowe wejście `channel` (puste/`email` = jak dziś);
+      po „AI error analysis” Switch → `Build email` → `Send email` | `Build Discord message` (≤ 2000
+      znaków: waga, `node` = ścieżka w drzewie, komunikat, przyczyna, kroki, kod/trace) → Discord
+      (bot „Mangetsu-HUB: Discord Bot account”, kanał ROOT); obie gałęzie → `Save error and notification`;
+      prompt analizy rozróżnia `source: 'mangetsu-hub'` (błąd aplikacji, nie węzła n8n)
+- [ ] **Hub events**: wyjście `system.error` → 202 → Execute Workflow „Error workflow”
+      (`source: 'mangetsu-hub'`, `workflowId: 'mangetsu-hub'`, `workflowName: 'Mangetsu HUB'`,
+      `node: 'apka › funkcjonalność › krok'`, `executionId: traceId`, `message`, `stack`,
+      `inputData` {path, method, userId}, `channel: 'discord'`, bez czekania na zakończenie)
+- [ ] Testy z pełnym pin data: Error workflow — bez `channel` (mail, jak dotychczasowi wołający),
+      `discord`, anti-spam (powtórka → tylko licznik); Hub events — `system.error` + regresja
+      istniejących gałęzi. Węzły Data table (`n8n_errors`) mogą nie dać się przypiąć — wtedy pytam
+      o zgodę przed testem (zapis do tabeli)
+- [ ] Publikacja zmian n8n (użytkownik) **przed** deployem kodu
+
+## Etap C — Wdrożenie
+
+- [ ] Deploy → smoke za zgodą: kontrolowany błąd z dev wskazującego na prod Hub events
+      (prawdziwa wiadomość na kanale ROOT) albo pierwszy prawdziwy błąd na prod; sprawdzenie
+      anti-spamu i wpisu w `n8n_errors`
+
+## Etap D (opcjonalny) — Korelacja przepływów app → n8n → app
+
+- [ ] `traceId` w kopercie każdego zdarzenia; RAG add source / remove document / forum sync
+      przekazują `X-Trace-Id` w `PUT`/`DELETE documents`; `defineFeature` z `internal` przejmuje go
+      zamiast generować nowy — błąd przy akceptacji ma ten sam kod co zgłoszenie
+
+## Poza zakresem (zapis decyzji)
+
+- LangGraph.js (`@langchain/langgraph`, dziś 1.7.5) — przy pierwszej apce-agencie: graf wewnątrz
+  handlera funkcjonalności, nazwy węzłów → `trace.step`; nowa zależność do akceptacji wtedy.
+  Wtedy też ocena Langfuse do śledzenia kroków agenta
+- Python/FastAPI, przeniesienie logiki do n8n — odrzucone (przepisanie `server/`, utrata testów,
+  streaming, wspólna instancja n8n)
+
+## Ryzyka
+
+- Error workflow jest współdzielony (Jobs, mail, support) — zmiana wsteczna zgodna (brak `channel` =
+  mail), sprawdzona testem ścieżki bez `channel`
+- Pętla raportowania — błąd wysyłki zdarzenia tylko logowany; Hub events niedostępny = tylko log
+- Kanał ROOT dostaje i akceptacje, i błędy — w razie szumu osobny kanał (zmiana w Config workflowu)
+- Etap A dotyka wszystkich tras — migracja mechaniczna, testy tras po każdej
+- PII — w raporcie tylko `userId`, ścieżka i metoda; bez treści wiadomości i body
+
+## Weryfikacja
+
+- `pnpm test`, `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm build`
+- Nowe testy: `server/feature.test.ts`, `server/errors.test.ts`, rejestr funkcjonalności
+- n8n: `validate_workflow` + `test_workflow` z pełnym pin data, przegląd `get_workflow_execution`
+- Smoke po wdrożeniu (Etap C) za zgodą
