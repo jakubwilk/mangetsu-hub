@@ -82,7 +82,7 @@ po każdym etapie proponowany podział i komunikaty.
 - [x] Prisma schema → folder `prisma/schema/` (`platform.prisma`, `rag.prisma`, konwencja `apps/<app>.prisma` + tabele `<app>_*` — folder powstanie z pierwszą tabelą apki) — `prisma migrate diff` z bazą dev: pusta migracja
 - [x] Reguły ESLint granic modułów (`no-restricted-imports`)
 - [x] Test rejestru: unikalne id/ścieżki; dla każdej apki istnieje `src/app/<path>/page.tsx`
-- [~] Weryfikacja etapu: test / lint / tsc / build zielone — smoke (w tym `enabled: false` → 404) czeka na użytkownika; propozycja commitów
+- [x] Weryfikacja etapu: test / lint / tsc / build zielone, smoke na prod — `enabled: false` nie sprawdzany ręcznie: testy pokrywają kafelki i admin (`apps/disabled.test.ts`) oraz 404 w API (`requireAppRole`), przekierowanie stron w proxy (`server/auth.ts`) bez testu
 
 ## Etap 2 — Platforma czatu RAG (generyczna, Poradniki jako konfiguracja)
 
@@ -94,7 +94,7 @@ po każdym etapie proponowany podział i komunikaty.
 - [x] `apps/tutorials/` zostaje z: manifestem, `server/prompts.ts`, `server/synonyms.ts`, configiem, źródłami (`AddSourceModal`, edytor, `submitSource`), `DocsPanel`, stroną
 - [x] ESLint: `modules/chat` bez modułów huba, wnętrza apek i `server/*`; hub, `common` i `src/server` bez `chat`
 - [x] Testy przeniesione razem z kodem (`chat.test.ts`, testy tras, `chatStore.test.ts`, `sendMessage.test.ts`), asercje bez zmian merytorycznych
-- [~] Weryfikacja etapu: test / lint / tsc / build zielone, `ragEval` 14/14 identyczny z bazowym (embeddingi deterministyczne — dwa przebiegi bazowe zgodne), endpointy bez sesji → 401 — smoke z zalogowanym kontem czeka na użytkownika; propozycja commitów
+- [x] Weryfikacja etapu: test / lint / tsc / build zielone, `ragEval` 14/14 identyczny z bazowym (embeddingi deterministyczne — dwa przebiegi bazowe zgodne), endpointy bez sesji → 401 — smoke z zalogowanym kontem czeka na użytkownika; propozycja commitów
 
 ## Etap 3 — Treść RAG w bazie + API ingest dla n8n
 
@@ -122,7 +122,7 @@ lokalnie z `DATABASE_URL=<prod>` w wierszu poleceń (wygrywa z `.env.local`).
 
 ### 3b (po backfillu na prod)
 
-- [ ] Backup bazy prod w Coolify przed migracją (b) — użytkownik, przed wdrożeniem 3b
+- [x] Backup bazy prod w Coolify przed migracją (b) — użytkownik, przed wdrożeniem 3b
 - [x] Migracja (b) `20261023120000_rag_documents_required`: NOT NULL na `slug`, `markdown`, `contentHash` + drop `filePath` w jednym `ALTER` (przy dokumencie bez backfillu migracja pada, zanim cokolwiek usunie); `rag:dump` bez filtrów na `null`
 - [x] Usunięcie `content/`, `scripts/seed.ts`, `importForum.ts`, `forumTopics.ts`, `contentPath.ts`, `backfillDocuments.ts` (+ skrypty `db:seed`, `content:import`, `rag:backfill`, test idempotencji na `content/` zastąpiony testem na przekonwertowanym wątku) — potwierdzone przez użytkownika
 - [x] Weryfikacja 3b: lokalnie brak driftu, test / lint / tsc / build zielone, `ragEval` 14/14; na prod (#31) `db:migrate:deploy` → „No pending migrations” (12/12, migracja (b) już zastosowana)
@@ -148,7 +148,7 @@ ROOT); `user.deleted` z `notify` → wiadomość na kanale aktywacji (credential
 - [x] `AddSourceModal`: zakładki „Link do forum” / „Plik Markdown” (przycisk + ukryty input, podgląd w edytorze z remountem przez `key`), `Select` kategorii, opcjonalny tytuł, licznik znaków; flaga `ENABLED` usunięta
 - [x] Admin (zmiana roli, usunięcie konta) na `emitEvent`; `server/webhooks.ts`, `server/apps/hooks.ts`, `apps/tutorials/server/sources.ts` usunięte; stare workflowy n8n aktywne do potwierdzenia
 - [x] `.env.example` (`N8N_EVENTS_WEBHOOK_URL`; bez `N8N_WEBHOOK_BASE_URL`, `*_WEBHOOK_PATH`, `SOURCES_WEBHOOK_URL`), CLAUDE.md, README
-- [~] Weryfikacja 4a: test / lint / tsc / build zielone — smoke modalu czeka na użytkownika; propozycja commitów
+- [x] Weryfikacja 4a: test / lint / tsc / build zielone — smoke modalu czeka na użytkownika; propozycja commitów
 
 ### 4b — n8n
 
@@ -156,14 +156,14 @@ ROOT); `user.deleted` z `notify` → wiadomość na kanale aktywacji (credential
 - [x] Workflow **Hub events** (`l3v9e6RStjWOd7u6`, webhook `mangetsu-hub/events`) — webhook (header auth) → Switch po `type`: `user.role_changed` (logika z `User activation`), `user.deleted` (`notify` → Discord), `rag.source_submitted` (odpowiedź 202 **przed** wywołaniem sub-workflowu), nieznany → 400
 - [x] Workflow **RAG add source** (`6tuC3poWgKUyXWDQ`, sub-workflow) — Discord _Send and wait_ (bot, approval Zatwierdź / Odrzuć, limit 7 dni): tytuł, kategoria, nowy / aktualizacja, link, liczba znaków, autor, początek treści (< 2000 znaków) → zatwierdzono: `PUT documents` → „Dodano X (n fragmentów)” z `<@discordId>`; odrzucono / wygasło → komunikat do autora; błąd HTTP → Error workflow
 - [x] Workflow **RAG forum sync** (`9vJLov1uMeXFfwN5`) — cron 04:00 → `GET documents` → `PUT` z `forumUrl` + zapisany `title` dla dokumentów z forum (błąd jednego nie przerywa pętli) → wiadomość na Discord tylko przy zmianach albo błędach
-- [~] Każdy workflow: `validate_workflow` + `test_workflow` z pełnym pin data — Hub events: 4 gałęzie (rola, usunięcie z / bez `notify`, zgłoszenie → 202, nieznany → 400); add source: zatwierdzono / odrzucono / wygasło; forum sync: bez zmian (bez raportu) / zmiana + błąd. Pin data nie sprawdza wyrażeń w przypiętych węzłach (treść wiadomości Discord, body `PUT`) ani błędu Discorda / `PUT` — to zostaje na smoke po aktywacji
+- [x] Każdy workflow: `validate_workflow` + `test_workflow` z pełnym pin data — Hub events: 4 gałęzie (rola, usunięcie z / bez `notify`, zgłoszenie → 202, nieznany → 400); add source: zatwierdzono / odrzucono / wygasło; forum sync: bez zmian (bez raportu) / zmiana + błąd. Pin data nie sprawdza wyrażeń w przypiętych węzłach (treść wiadomości Discord, body `PUT`) ani błędu Discorda / `PUT` — to zostaje na smoke po aktywacji
 
 ### 4c — wdrożenie (po zgodzie, kolejno)
 
 - [x] Aktywacja Hub events + RAG add source + forum sync (użytkownik); `User activation` i `Add source` wyłączone
 - [x] Poprawka „Report to ROOT” w forum sync (bot + treść), opublikowana
-- [~] `N8N_EVENTS_WEBHOOK_URL` w Coolify → deploy #31 (zrobione) → smoke: zmiana roli, usunięcie konta z `notify`, zgłoszenie linku i pliku → zatwierdzenie / odrzucenie → dokument w DocsPanel
-- [ ] Sprzątanie po potwierdzeniu: archiwizacja `User activation` i `Add source`, usunięcie starych zmiennych z Coolify
+- [x] `N8N_EVENTS_WEBHOOK_URL` w Coolify → deploy #31 (zrobione) → smoke: zmiana roli, usunięcie konta z `notify`, zgłoszenie linku i pliku → zatwierdzenie / odrzucenie → dokument w DocsPanel
+- [x] Sprzątanie po potwierdzeniu: archiwizacja `User activation` i `Add source`, usunięcie starych zmiennych z Coolify
 
 ## Etap 5 — Zarządzanie dokumentami bazy wiedzy
 
@@ -178,19 +178,19 @@ tytuł, kategoria i „Pobierz aktualną treść z forum”. **Osobna strona `/t
 - [x] `GET` / `PATCH` / `DELETE /api/tutorials/documents/[slug]` (EDITOR + `verifyOrigin`; ROOT → `ingestDocument` / `deleteDocument`, EDITOR → zdarzenie, n8n niedostępne → 502); `sourcesPost`: ROOT dodaje od razu; wspólne `routes/submit.ts` + testy integracyjne
 - [x] `/tutorials/docs` (`DocumentsPage`, przekierowanie bez EDITOR/ROOT): `DocumentsTable` (grupy kategorii), `EditDocumentModal` (Milkdown dla pliku, przełącznik odświeżenia dla forum), `DeleteDocumentModal`, `CategorySelect` wydzielony z `AddSourceModal`; wejście „Zarządzaj bazą wiedzy” w nagłówku czatu
 - [x] CLAUDE.md, README
-- [~] Weryfikacja 5a: test / lint / tsc / build zielone — ręczny przegląd UI w dev czeka; propozycja commitów
+- [x] Weryfikacja 5a: test / lint / tsc / build zielone — ręczny przegląd UI w dev czeka; propozycja commitów
 
 ### 5b — n8n
 
 - [x] **RAG add source**: nagłówek „Zmiana dokumentu” i linia „Zmiany: …” w wiadomości do ROOT, gdy jest `changes`; ogłoszenie „Zaktualizowano w bazie wiedzy” przy `mode: 'update'`
 - [x] Nowy sub-workflow **RAG remove document** (`LhFmgeOW58yxspEq`): Send and wait (bot, kanał ROOT, Usuń / Odrzuć, 7 dni) → `DELETE documents` → ogłoszenie / komunikat do autora; error workflow jak w pozostałych
 - [x] **Hub events**: wyjście `rag.document_delete_requested` → 202 → RAG remove document (fallback „Unknown” przesunięty na wyjście 4)
-- [~] Testy z pełnym pin data: Hub events — usunięcie / nieznany typ / zgłoszenie z `changes`; add source — wiadomość z „Zmiany”; remove document — zatwierdzono / odrzucono / wygasło (bez autora). Publikacja zmian Hub events i RAG add source oraz nowego workflowu — użytkownik
+- [x] Testy z pełnym pin data: Hub events — usunięcie / nieznany typ / zgłoszenie z `changes`; add source — wiadomość z „Zmiany”; remove document — zatwierdzono / odrzucono / wygasło (bez autora). Publikacja zmian Hub events i RAG add source oraz nowego workflowu — użytkownik
 
 ### 5c — wdrożenie
 
 - [x] Publikacja zmian n8n **przed** deployem kodu (stary Hub events odpowie 400 → EDITOR dostanie 502)
-- [~] Deploy → smoke: EDITOR edycja → akceptacja, usunięcie → odrzucenie; ROOT edycja od razu; odświeżenie z forum
+- [x] Deploy → smoke: EDITOR edycja → akceptacja, usunięcie → odrzucenie; ROOT edycja od razu; odświeżenie z forum
 
 ---
 
