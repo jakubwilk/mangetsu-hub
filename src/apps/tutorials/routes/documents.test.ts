@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   ingestDocument: vi.fn(),
   deleteDocument: vi.fn(),
   emitEvent: vi.fn(),
+  reportError: vi.fn(),
 }))
 
 vi.mock('server/auth', () => ({ auth: mocks.auth }))
@@ -25,10 +26,10 @@ vi.mock('server/rag', async () => ({
   deleteDocument: mocks.deleteDocument,
 }))
 // The chat config in the app's server barrel is not under test here.
-vi.mock('../server', () => ({
-  TUTORIALS_APP: 'tutorials',
-  requireTutorialsEditor: async () =>
-    (await import('server/authorize')).requireAppRole('tutorials', ['EDITOR']),
+vi.mock('../server', () => ({ TUTORIALS_APP: 'tutorials', EDITOR_ACCESS: { roles: ['EDITOR'] } }))
+vi.mock('server/errors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('server/errors')>()),
+  reportError: mocks.reportError,
 }))
 
 const HOST = 'mangetsu.thalverntable.app'
@@ -142,13 +143,17 @@ describe('PATCH /api/tutorials/documents/[slug]', () => {
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: 'Brak zmian.' })
     expect(mocks.emitEvent).not.toHaveBeenCalled()
+    expect(mocks.reportError).not.toHaveBeenCalled()
   })
 
   it('answers 502 when n8n does not take the event', async () => {
     mocks.emitEvent.mockRejectedValue(new Error('status 500'))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
 
     expect((await patch()).status).toBe(502)
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'documents', step: 'notify' }),
+      expect.any(Error),
+    )
   })
 
   it('requires a signed-in user', async () => {
@@ -192,6 +197,28 @@ describe('DELETE /api/tutorials/documents/[slug]', () => {
     expect(res.status).toBe(200)
     expect(mocks.deleteDocument).toHaveBeenCalledWith('tutorials', 'waluty')
     expect(mocks.emitEvent).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed deletion with its step and answers 500 with the code', async () => {
+    mocks.auth.mockResolvedValue(root)
+    const err = new Error('db down')
+    mocks.deleteDocument.mockRejectedValue(err)
+
+    const res = await remove()
+    const body = await res.json()
+
+    expect(res.status).toBe(500)
+    expect(body.error).toBe(`Wystąpił nieoczekiwany błąd (kod: ${body.traceId.slice(0, 8)}).`)
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        owner: 'tutorials',
+        feature: 'documents',
+        step: 'delete',
+        path: '/api/tutorials/documents/waluty',
+        method: 'DELETE',
+      }),
+      err,
+    )
   })
 
   it('answers 404 for a missing document', async () => {

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   prepareSourceSubmission: vi.fn(),
   ingestDocument: vi.fn(),
   emitEvent: vi.fn(),
+  reportError: vi.fn(),
 }))
 
 vi.mock('server/auth', () => ({ auth: mocks.auth }))
@@ -21,10 +22,10 @@ vi.mock('server/rag', async () => ({
   ingestDocument: mocks.ingestDocument,
 }))
 // The chat config in the app's server barrel is not under test here.
-vi.mock('../server', () => ({
-  TUTORIALS_APP: 'tutorials',
-  requireTutorialsEditor: async () =>
-    (await import('server/authorize')).requireAppRole('tutorials', ['EDITOR']),
+vi.mock('../server', () => ({ TUTORIALS_APP: 'tutorials', EDITOR_ACCESS: { roles: ['EDITOR'] } }))
+vi.mock('server/errors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('server/errors')>()),
+  reportError: mocks.reportError,
 }))
 
 const HOST = 'mangetsu.thalverntable.app'
@@ -90,9 +91,15 @@ describe('POST /api/tutorials/sources', () => {
   it('answers 503 when a source from ROOT cannot be ingested', async () => {
     mocks.auth.mockResolvedValue({ user: { id: 'u1', isRoot: true, apps: {} } })
     mocks.ingestDocument.mockRejectedValue(new Error('embeddings down'))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    expect((await post()).status).toBe(503)
+    const res = await post()
+
+    expect(res.status).toBe(503)
+    expect((await res.json()).error).toContain('(kod: ')
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ owner: 'tutorials', feature: 'sources', step: 'ingest' }),
+      expect.any(Error),
+    )
   })
 
   it('requires a signed-in user', async () => {
@@ -114,6 +121,18 @@ describe('POST /api/tutorials/sources', () => {
     expect(mocks.auth).not.toHaveBeenCalled()
   })
 
+  it('answers 500 with the error code when preparing the source fails unexpectedly', async () => {
+    mocks.prepareSourceSubmission.mockRejectedValue(new Error('db down'))
+
+    const res = await post()
+
+    expect(res.status).toBe(500)
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ step: 'prepare' }),
+      expect.any(Error),
+    )
+  })
+
   it('returns a rejected source with its status and sends nothing', async () => {
     mocks.prepareSourceSubmission.mockRejectedValue(new IngestError('Nie rozpoznano wątku.', 422))
 
@@ -126,8 +145,11 @@ describe('POST /api/tutorials/sources', () => {
 
   it('answers 502 when n8n does not take the event', async () => {
     mocks.emitEvent.mockRejectedValue(new Error('status 500'))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
 
     expect((await post()).status).toBe(502)
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: 'sources', step: 'notify' }),
+      expect.any(Error),
+    )
   })
 })
