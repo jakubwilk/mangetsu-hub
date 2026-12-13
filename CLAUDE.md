@@ -154,7 +154,9 @@ Wyjątek: jeśli hook wymaga zmiennej lub elementu stanu (np. `useRef` zainicjow
 n8n u nas to zewnętrzna automatyzacja, do której aplikacja wysyła zdarzenia jednym webhookiem
 (`emitEvent` w `src/server/events.ts`: `user.role_changed`, `user.deleted`, `rag.source_submitted`,
 `rag.document_delete_requested`, `system.error`;
-workflowy **Hub events**, **RAG add source**, **RAG forum sync**), nie główny przedmiot pracy.
+workflowy **Hub events**, **RAG add source**, **RAG forum sync**; `system.error` Hub events przekazuje
+do współdzielonego **Error workflow** z `channel: 'discord'` — analiza AI, anti-spam, kanał ROOT),
+nie główny przedmiot pracy.
 Nowa reakcja na zdarzenie = gałąź w workflowie, nie kod. W drugą stronę n8n woła
 wewnętrzne API aplikacji `/api/internal/*` (sekret `INTERNAL_API_SECRET`, `src/server/internal.ts`)
 — np. `PUT /api/internal/rag/documents` przelicza dokument bazy wiedzy. Mimo to bywa, że trzeba coś
