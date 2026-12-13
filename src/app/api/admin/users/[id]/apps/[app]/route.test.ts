@@ -3,17 +3,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PUT } from './route'
 
-const { authMock, findUserMock, appRoleMock, emitEventMock } = vi.hoisted(() => ({
+const { authMock, findUserMock, appRoleMock, emitEventMock, reportErrorMock } = vi.hoisted(() => ({
   authMock: vi.fn(),
   findUserMock: vi.fn(),
   appRoleMock: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
   emitEventMock: vi.fn(),
+  reportErrorMock: vi.fn(),
 }))
 
 vi.mock('server/auth', () => ({ auth: authMock }))
 vi.mock('server/users', () => ({ findUserWithDiscordId: findUserMock }))
 vi.mock('server/db', () => ({ db: { appRole: appRoleMock } }))
 vi.mock('server/events', () => ({ emitEvent: emitEventMock }))
+vi.mock('server/errors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('server/errors')>()),
+  reportError: reportErrorMock,
+}))
 
 const HOST = 'mangetsu.thalverntable.app'
 
@@ -112,5 +117,22 @@ describe('PUT /api/admin/users/[id]/apps/[app]', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, webhookOk: false })
+    expect(reportErrorMock).toHaveBeenCalledWith(
+      expect.objectContaining({ owner: 'hub', feature: 'admin', step: 'notify', userId: 'root' }),
+      expect.any(Error),
+    )
+  })
+
+  it('reports a failed save with its step and answers 500 without emitting', async () => {
+    appRoleMock.upsert.mockRejectedValue(new Error('db down'))
+
+    const res = await put('tutorials', { role: 'USER' })
+
+    expect(res.status).toBe(500)
+    expect(reportErrorMock).toHaveBeenCalledWith(
+      expect.objectContaining({ step: 'save', method: 'PUT' }),
+      expect.any(Error),
+    )
+    expect(emitEventMock).not.toHaveBeenCalled()
   })
 })
