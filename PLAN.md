@@ -320,8 +320,8 @@ Doprecyzowania przy realizacji (2026-12-13):
       w przypiętych węzłach (mapowanie `Report to Error workflow`, zapis do `n8n_errors`, temat/treść
       maila, wysyłka na Discord), fallback Discord → mail, `callerPolicy` Error workflow
       (`workflowsFromSameOwner`) dla Hub events
-- [ ] Publikacja zmian n8n (użytkownik) **przed** deployem kodu — najpierw Error workflow, potem
-      Hub events (stary Error workflow nie zna wejścia `channel`)
+- [x] Publikacja zmian n8n **przed** deployem kodu (za zgodą użytkownika, 2026-12-13) — najpierw
+      Error workflow (`76b9f347`), potem Hub events (`1d80daff`)
 
 ## Etap C — Wdrożenie
 
