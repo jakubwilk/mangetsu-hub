@@ -153,7 +153,7 @@ Wyjątek: jeśli hook wymaga zmiennej lub elementu stanu (np. `useRef` zainicjow
 
 n8n u nas to zewnętrzna automatyzacja, do której aplikacja wysyła zdarzenia jednym webhookiem
 (`emitEvent` w `src/server/events.ts`: `user.role_changed`, `user.deleted`, `rag.source_submitted`,
-`rag.document_delete_requested`;
+`rag.document_delete_requested`, `system.error`;
 workflowy **Hub events**, **RAG add source**, **RAG forum sync**), nie główny przedmiot pracy.
 Nowa reakcja na zdarzenie = gałąź w workflowie, nie kod. W drugą stronę n8n woła
 wewnętrzne API aplikacji `/api/internal/*` (sekret `INTERNAL_API_SECRET`, `src/server/internal.ts`)
@@ -301,17 +301,23 @@ widać całość na raz. Commit zrobiony automatycznie ten moment przeskakuje.
 - **Role per mini-apka**: tabela `app_roles` (userId, app, role); każda mini-apka ma własny zestaw
   ról z `USER` zawsze w zestawie. **ROOT jest globalny** (`users.isRoot`, nadawany tylko w bazie):
   dostęp do wszystkiego, jedyny w `/admin`. Konto bez ról trafia na `/pending`
-- W Route Handlerach: `requireAppRole(app, roles)` / `requireRoot()` + `verifyOrigin()` na każdej
-  mutacji (`src/server/authorize.ts`). Trasy stron chronione przez `src/proxy.ts`. Wyjątek:
-  `/api/internal/*` (wywołania z n8n) jest poza proxy i bez sesji — każdy handler zaczyna od
-  `requireInternal(request)`
+- **Każdy Route Handler przez `defineFeature`** (`src/server/feature.ts`) z funkcjonalnością
+  z drzewa huba: `features` w manifeście apki albo `HUB_FEATURES` (`src/apps/features.ts`).
+  `access`: `{ roles }` (apka, `requireAppRole`), `'root'` (`requireRoot`) albo `'internal'`
+  (`requireInternal` — `/api/internal/*` z n8n, poza proxy, bez sesji i bez sprawdzania Origin).
+  `verifyOrigin` dla mutacji z sesją robi orchestrator — w handlerze nie powtarzaj sprawdzeń.
+  Wyjątek nieobsłużony w handlerze → raport `apka › funkcjonalność › krok` (`trace.step`) + 500
+  z kodem błędu; 5xx, które handler zwraca sam, idą przez `trace.fail`, porażka, którą
+  funkcjonalność przeżywa (webhook, fallback LLM) — `trace.report`. 4xx nie są raportowane.
+  Poza `defineFeature` jest tylko handler NextAuth. Trasy stron chronione przez `src/proxy.ts`
 - **Izolacja subdomen**: inne subdomeny i domena główna `thalverntable.app` to obce aplikacje.
   Cookies Auth.js są host-only, a przy HTTPS mają prefiks `__Host-` (`src/server/auth.ts`) — nie
   ustawiaj `Domain` w cookies i nie luzuj `verifyOrigin` (porównuje host co do znaku)
 - Zdarzenia dla n8n (zmiana roli w dowolnej apce, usunięcie konta, zgłoszenie źródła RAG, prośba
-  o usunięcie dokumentu): `src/server/events.ts`. Zgłoszenie źródła i edycja dokumentu są walidowane
-  i konwertowane w kodzie (`src/server/rag/submission.ts`, `edit.ts`), n8n tylko prosi ROOT
-  o akceptację i woła `PUT`/`DELETE documents`. Zmiany ROOT nie czekają na akceptację
+  o usunięcie dokumentu, nieoczekiwany błąd `system.error`): `src/server/events.ts`. Zgłoszenie
+  źródła i edycja dokumentu są walidowane i konwertowane w kodzie (`src/server/rag/submission.ts`,
+  `edit.ts`), n8n tylko prosi ROOT o akceptację i woła `PUT`/`DELETE documents`. Zmiany ROOT nie
+  czekają na akceptację
 - Skala: max ~15 użytkowników, ruch minimalny
 - Język interfejsu: polski
 - Język kodu / komentarzy: angielski
@@ -345,6 +351,8 @@ Warstwa serwerowa (`src/server/`) — bez importów po stronie klienta:
 | `server/internal.ts`       | `requireInternal()` — sekret wywołań z n8n (porównanie stałoczasowe)                |
 | `server/chat`              | Silnik czatu RAG: `createRagChatRoutes(config)` → handlery czatu, sesji i limitu    |
 | `server/events.ts`         | `emitEvent()` — zdarzenia huba do jednego webhooka n8n                              |
+| `server/feature.ts`        | `defineFeature()` — wejście każdej trasy: trace id → origin → dostęp → handler      |
+| `server/errors.ts`         | `reportError()` — log + `system.error` do n8n (bez body/PII), kod błędu dla UI      |
 | `server/auth.ts`           | NextAuth (Discord, Prisma adapter, cookies `__Host-`, reguły proxy), `getSession()` |
 | `server/authorize.ts`      | `requireRoot()`, `requireAppRole()`, `readJsonBody()`, `verifyOrigin()`             |
 | `server/rateLimit.ts`      | Dzienny limit per użytkownik + mini-apka                                            |
@@ -355,15 +363,15 @@ Mini-apki żyją w `src/apps/<id>/` (rejestr: `src/apps/index.ts`, alias `apps`)
 
 | Folder                 | Zawartość                                                                                       |
 | ---------------------- | ----------------------------------------------------------------------------------------------- |
-| `manifest.ts`          | Metadane bezpieczne dla klienta i proxy (bez kodu serwerowego), kategorie bazy wiedzy           |
+| `manifest.ts`          | Metadane bezpieczne dla klienta i proxy (bez kodu serwerowego), funkcjonalności, kategorie      |
 | `components/` `api/` … | DocsPanel, AddSourceModal, DocumentsTable + modale edycji/usunięcia, `api/documents.ts`         |
 | `server/`              | Config czatu `tutorialsChat` (prompt, synonimy, koszty PD), dostęp (`EDITOR`)                   |
 | `routes/`              | Czat z `createRagChatRoutes`, `sourcesPost`, `document*` (EDITOR → zdarzenie, ROOT → od razu)   |
 | `page/`                | `TutorialsPage` (ChatShell z `chat`), `DocumentsPage` (`/tutorials/docs`); nagłówek z `src/app` |
 
-Nowy czat RAG = manifest (z `rag.categories`) + `RagChatConfig` w `server/` + `createRagChatRoutes` w `routes/` + strona
-z komponentami `chat`. Jakość wyszukiwania przed i po zmianach: `pnpm rag:eval` (`--save` zapisuje
-wynik bazowy z lokalnej bazy).
+Nowy czat RAG = manifest (z `rag.categories` i `RAG_CHAT_FEATURES` w `features`) + `RagChatConfig`
+w `server/` + `createRagChatRoutes` w `routes/` + strona z komponentami `chat`. Jakość wyszukiwania
+przed i po zmianach: `pnpm rag:eval` (`--save` zapisuje wynik bazowy z lokalnej bazy).
 
 `server/*` wolno importować wyłącznie w `server/`, `routes/` i `page/` apki.
 
