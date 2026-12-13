@@ -37,6 +37,7 @@ describe('createChatStream', () => {
     ip: '127.0.0.1',
     requestDate: new Date('2026-10-03'),
     requestsUsed: 1,
+    trace: { id: 'abcd1234-0000-0000-0000-000000000000', report: vi.fn() },
   }
 
   const run = async (chunks: ChatCompletionChunk[]) => {
@@ -121,7 +122,38 @@ describe('createChatStream', () => {
     expect(output).not.toContain('Odpowiedź.')
     expect(saveExchange).not.toHaveBeenCalled()
     expect(releaseRateLimit).toHaveBeenCalledWith('user-1', 'tutorials', streamParams.requestDate)
+    expect(streamParams.trace.report).not.toHaveBeenCalled()
     errorSpy.mockRestore()
+  })
+
+  it('reports a model failure and sends the error code to the client', async () => {
+    const err = new Error('socket hang up')
+    vi.mocked(streamChatCompletion).mockReturnValue(
+      (async function* (): AsyncGenerator<ChatCompletionChunk> {
+        throw err
+      })(),
+    )
+
+    const output = await new Response(createChatStream(streamParams)).text()
+
+    expect(output).toContain(
+      JSON.stringify({
+        type: 'error',
+        message: 'Błąd połączenia z modelem AI: socket hang up (kod: abcd1234).',
+      }),
+    )
+    expect(streamParams.trace.report).toHaveBeenCalledWith('stream', err)
+    expect(releaseRateLimit).toHaveBeenCalledWith('user-1', 'tutorials', streamParams.requestDate)
+  })
+
+  it('reports the primary model failure the answer survived', async () => {
+    await run([chunk('Odpowiedź.', 'stop')])
+    const onFallback = vi.mocked(streamChatCompletion).mock.calls[0][2]!
+    const err = new Error('LLM_MAIN_AI failed')
+
+    onFallback(err)
+
+    expect(streamParams.trace.report).toHaveBeenCalledWith('llm-primary', err)
   })
 
   it('aborts the model call when the client disconnects', async () => {

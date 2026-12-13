@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   classifyMessage: vi.fn(),
   buildPromptContext: vi.fn(),
   createChatStream: vi.fn(),
+  reportError: vi.fn(),
 }))
 
 vi.mock('server/auth', () => ({ auth: mocks.auth }))
@@ -36,6 +37,10 @@ vi.mock('./stream', async (importOriginal) => ({
 vi.mock('server/rag', () => ({}))
 vi.mock('server/conversations', () => ({}))
 vi.mock('server/ai', () => ({}))
+vi.mock('server/errors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('server/errors')>()),
+  reportError: mocks.reportError,
+}))
 
 const config: RagChatConfig = {
   app: 'tutorials',
@@ -107,13 +112,37 @@ describe('POST /api/tutorials/chat', () => {
     expect(mocks.createChatStream).not.toHaveBeenCalled()
   })
 
-  it('releases the reservation when building the context fails', async () => {
-    mocks.buildPromptContext.mockRejectedValue(new Error('db down'))
+  it('releases the reservation and reports when building the context fails', async () => {
+    const err = new Error('db down')
+    mocks.buildPromptContext.mockRejectedValue(err)
 
     const res = await post()
 
     expect(res.status).toBe(503)
+    expect((await res.json()).error).toMatch(/^Usługa chwilowo niedostępna \(kod: [0-9a-f]{8}\)\.$/)
     expect(mocks.release).toHaveBeenCalled()
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        owner: 'tutorials',
+        feature: 'chat',
+        step: 'context',
+        userId: 'u1',
+      }),
+      err,
+    )
+  })
+
+  it('answers 500 with the error code when the rate limit cannot be reserved', async () => {
+    mocks.reserve.mockRejectedValue(new Error('db down'))
+
+    const res = await post()
+
+    expect(res.status).toBe(500)
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ step: 'rate-limit' }),
+      expect.any(Error),
+    )
+    expect(mocks.classifyMessage).not.toHaveBeenCalled()
   })
 
   it('reports a missing model configuration to the user', async () => {
@@ -132,9 +161,15 @@ describe('POST /api/tutorials/chat', () => {
     expect(res.headers.get('Content-Type')).toBe('text/event-stream')
     expect(mocks.buildPromptContext).toHaveBeenCalledWith(config, 'u1', 'Jak zdobyć PD?', 's1')
     expect(mocks.createChatStream).toHaveBeenCalledWith(
-      expect.objectContaining({ app: 'tutorials', userId: 'u1', requestsUsed: 1 }),
+      expect.objectContaining({
+        app: 'tutorials',
+        userId: 'u1',
+        requestsUsed: 1,
+        trace: expect.objectContaining({ id: expect.any(String) }),
+      }),
     )
     expect(mocks.release).not.toHaveBeenCalled()
+    expect(mocks.reportError).not.toHaveBeenCalled()
   })
 
   it('reserves against the app’s own daily limit when it sets one', async () => {

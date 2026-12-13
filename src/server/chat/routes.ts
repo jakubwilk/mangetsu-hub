@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { ModelConfigError } from 'server/ai/model'
-import { readJsonBody, requireAppRole, verifyOrigin } from 'server/authorize'
+import { readJsonBody } from 'server/authorize'
 import { deleteSession, listSessionIds } from 'server/conversations'
+import { defineFeature } from 'server/feature'
 import { classifyMessage, type MessageVerdict, POLISH_ONLY_MESSAGE } from 'server/guardrails'
 import {
   DAILY_LIMIT,
@@ -21,21 +22,16 @@ const SSE_HEADERS = {
   Connection: 'keep-alive',
 }
 
-const unavailable = () =>
-  NextResponse.json({ error: 'Usługa chwilowo niedostępna.' }, { status: 503 })
+const UNAVAILABLE = 'Usługa chwilowo niedostępna.'
 
 export const createRagChatRoutes = (config: RagChatConfig) => {
   const { app } = config
   const dailyLimit = config.dailyLimit ?? DAILY_LIMIT
-  const requireUser = () => requireAppRole(app, config.roles)
+  const access = { roles: config.roles }
 
-  const chatPost = async (request: NextRequest) => {
-    const originError = verifyOrigin(request)
-    if (originError) return originError
-
-    const authResult = await requireUser()
-    if (authResult instanceof NextResponse) return authResult
-    const userId = authResult.session.user.id
+  const chatPost = defineFeature({ owner: app, feature: 'chat', access }, async (feature) => {
+    const { request, session, trace } = feature
+    const userId = session.user.id
 
     const body = await readJsonBody(request)
     if (body instanceof NextResponse) return body
@@ -48,7 +44,9 @@ export const createRagChatRoutes = (config: RagChatConfig) => {
     const requestDate = getRequestDate()
 
     // Reserve before any paid call (guardrail LLM, embeddings) so over-limit requests cost nothing.
-    const reservation = await reserveRateLimit(userId, app, requestDate, dailyLimit)
+    const reservation = await trace.step('rate-limit', () =>
+      reserveRateLimit(userId, app, requestDate, dailyLimit),
+    )
     if (reservation instanceof NextResponse) return reservation
 
     // The guardrail runs alongside RAG context building so its latency hides behind search.
@@ -61,8 +59,8 @@ export const createRagChatRoutes = (config: RagChatConfig) => {
       ])
     } catch (err) {
       await releaseRateLimit(userId, app, requestDate)
-      const error = err instanceof ModelConfigError ? err.message : 'Usługa chwilowo niedostępna.'
-      return NextResponse.json({ error }, { status: 503 })
+      const error = err instanceof ModelConfigError ? err.message : UNAVAILABLE
+      return trace.fail('context', err, 503, error)
     }
 
     if (verdict === 'injection') {
@@ -86,54 +84,52 @@ export const createRagChatRoutes = (config: RagChatConfig) => {
       ip,
       requestDate,
       requestsUsed: reservation.count,
+      trace,
     })
 
     return new Response(stream, { headers: SSE_HEADERS })
-  }
+  })
 
-  const sessionsGet = async () => {
-    const authResult = await requireUser()
-    if (authResult instanceof NextResponse) return authResult
+  const sessionsGet = defineFeature(
+    { owner: app, feature: 'sessions', access },
+    async ({ session, trace }) => {
+      try {
+        const sessionIds = await listSessionIds(session.user.id, app)
+        return NextResponse.json({ sessionIds })
+      } catch (err) {
+        return trace.fail('list', err, 503, UNAVAILABLE)
+      }
+    },
+  )
 
-    try {
-      const sessionIds = await listSessionIds(authResult.session.user.id, app)
-      return NextResponse.json({ sessionIds })
-    } catch {
-      return unavailable()
-    }
-  }
+  const sessionsDelete = defineFeature(
+    { owner: app, feature: 'sessions', access },
+    async ({ request, session, trace }) => {
+      const sessionId = request.nextUrl.searchParams.get('id')
+      if (!sessionId) {
+        return NextResponse.json({ error: "Parametr 'id' jest wymagany." }, { status: 400 })
+      }
 
-  const sessionsDelete = async (request: NextRequest) => {
-    const originError = verifyOrigin(request)
-    if (originError) return originError
+      try {
+        await deleteSession(session.user.id, app, sessionId)
+        return NextResponse.json({ success: true })
+      } catch (err) {
+        return trace.fail('delete', err, 503, UNAVAILABLE)
+      }
+    },
+  )
 
-    const authResult = await requireUser()
-    if (authResult instanceof NextResponse) return authResult
-
-    const sessionId = request.nextUrl.searchParams.get('id')
-    if (!sessionId) {
-      return NextResponse.json({ error: "Parametr 'id' jest wymagany." }, { status: 400 })
-    }
-
-    try {
-      await deleteSession(authResult.session.user.id, app, sessionId)
-      return NextResponse.json({ success: true })
-    } catch {
-      return unavailable()
-    }
-  }
-
-  const rateLimitGet = async () => {
-    const authResult = await requireUser()
-    if (authResult instanceof NextResponse) return authResult
-
-    try {
-      const requestsUsed = await getRequestsUsed(authResult.session.user.id, app, getRequestDate())
-      return NextResponse.json({ requestsUsed, limit: dailyLimit })
-    } catch {
-      return unavailable()
-    }
-  }
+  const rateLimitGet = defineFeature(
+    { owner: app, feature: 'rate-limit', access },
+    async ({ session, trace }) => {
+      try {
+        const requestsUsed = await getRequestsUsed(session.user.id, app, getRequestDate())
+        return NextResponse.json({ requestsUsed, limit: dailyLimit })
+      } catch (err) {
+        return trace.fail('read', err, 503, UNAVAILABLE)
+      }
+    },
+  )
 
   return { chatPost, sessionsGet, sessionsDelete, rateLimitGet }
 }
