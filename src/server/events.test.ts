@@ -35,6 +35,12 @@ describe('emitEvent', () => {
     })
   })
 
+  it('adds the trace id to the envelope', async () => {
+    await emitEvent(event, { traceId: 'trace-1' })
+
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).traceId).toBe('trace-1')
+  })
+
   it('throws without a configured webhook URL', async () => {
     vi.stubEnv('N8N_EVENTS_WEBHOOK_URL', '')
 
