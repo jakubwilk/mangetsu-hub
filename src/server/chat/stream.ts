@@ -2,6 +2,8 @@ import type { AppId } from 'apps'
 import { streamChatCompletion } from 'server/ai'
 import { splitDelta } from 'server/ai/content'
 import { type ChatMessage, saveExchange } from 'server/conversations'
+import { withErrorCode } from 'server/errors'
+import type { Trace } from 'server/feature'
 import { releaseRateLimit } from 'server/rateLimit'
 
 // Leading blank lines close a markdown table the model may have been cut off in the middle of.
@@ -40,6 +42,7 @@ export const createChatStream = (params: {
   ip: string
   requestDate: Date
   requestsUsed: number
+  trace: Pick<Trace, 'id' | 'report'>
 }): ReadableStream => {
   const {
     app,
@@ -50,6 +53,7 @@ export const createChatStream = (params: {
     userId,
     requestDate,
     requestsUsed,
+    trace,
   } = params
 
   // Stops the paid LLM call when the client disconnects or the thinking runs away.
@@ -66,6 +70,7 @@ export const createChatStream = (params: {
             { role: 'user', content: userMessage },
           ],
           abort.signal,
+          (err) => trace.report('llm-primary', err),
         )
 
         let fullContent = ''
@@ -119,9 +124,14 @@ export const createChatStream = (params: {
         await releaseRateLimit(userId, app, requestDate)
         // The client is gone and the stream already closed — there's no one left to tell.
         if (cancelled) return
+        // A model lost in thought is the model's limit, not a failure of the hub.
+        if (err instanceof ThinkingLimitError) {
+          controller.enqueue(sseEvent({ type: 'error', message: err.message }))
+          return
+        }
+        trace.report('stream', err)
         const detail = err instanceof Error ? err.message : 'Nieznany błąd'
-        const message =
-          err instanceof ThinkingLimitError ? detail : `Błąd połączenia z modelem AI: ${detail}`
+        const message = withErrorCode(`Błąd połączenia z modelem AI: ${detail}`, trace.id)
         controller.enqueue(sseEvent({ type: 'error', message }))
       } finally {
         if (!cancelled) controller.close()
