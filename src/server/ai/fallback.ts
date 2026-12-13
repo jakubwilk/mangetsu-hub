@@ -39,11 +39,13 @@ const CHAT_COMPLETION_OPTIONS = {
 // any answer text (thinking doesn't count) — once the answer has reached the caller, switching
 // providers mid-stream would produce a garbled response, so a later failure just propagates.
 // An aborted `signal` is the caller giving up, not a provider failure — it never falls back.
+// `onFallback` hears about the primary failure the answer survived (logged by default).
 export async function* streamWithFallback(
   primary: ChatProvider | undefined,
   secondary: ChatProvider,
   messages: ChatCompletionMessageParam[],
   signal?: AbortSignal,
+  onFallback: (err: Error) => void = (err) => console.error(`[chat] ${err.message}`),
 ): AsyncGenerator<ChatCompletionChunk> {
   if (primary) {
     let tokenSent = false
@@ -59,8 +61,11 @@ export async function* streamWithFallback(
       return
     } catch (err) {
       if (tokenSent || signal?.aborted) throw err
-      console.error(
-        `[chat] ${primary.name} failed before streaming any tokens, falling back to ${secondary.name}: ${describeError(err)}`,
+      onFallback(
+        new Error(
+          `${primary.name} failed before streaming any tokens, falling back to ${secondary.name}: ${describeError(err)}`,
+          { cause: err },
+        ),
       )
     }
   }

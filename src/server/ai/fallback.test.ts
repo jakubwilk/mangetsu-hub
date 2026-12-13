@@ -84,6 +84,31 @@ describe('streamWithFallback', () => {
     errorSpy.mockRestore()
   })
 
+  it('hands the primary failure to onFallback instead of logging it', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onFallback = vi.fn()
+    const boom = new Error('boom')
+    const primaryCreate = vi.fn().mockRejectedValue(boom)
+    const secondaryCreate = vi.fn().mockResolvedValue(asyncIterable([chunk('fallback')]))
+
+    await drain(
+      streamWithFallback(
+        provider('LLM_AI', primaryCreate),
+        provider('OVH_AI', secondaryCreate),
+        [],
+        undefined,
+        onFallback,
+      ),
+    )
+
+    const reported = onFallback.mock.calls[0]?.[0] as Error
+    expect(reported.message).toContain('LLM_AI failed before streaming any tokens')
+    expect(reported.message).toContain('boom')
+    expect(reported.cause).toBe(boom)
+    expect(errorSpy).not.toHaveBeenCalled()
+    errorSpy.mockRestore()
+  })
+
   it('propagates a mid-stream error without falling back', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const primaryCreate = vi.fn().mockResolvedValue({

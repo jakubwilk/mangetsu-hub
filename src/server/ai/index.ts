@@ -21,6 +21,7 @@ const llmClient = new OpenAI({
 export const streamChatCompletion = (
   messages: Parameters<typeof streamWithFallback>[2],
   signal?: AbortSignal,
+  onFallback?: (err: Error) => void,
 ) => {
   const secondary: ChatProvider = {
     client: openai,
@@ -31,7 +32,7 @@ export const streamChatCompletion = (
   // Only LLM_MAIN_AI_ENDPOINT gates the primary attempt: without it, the SDK would default to
   // api.openai.com and hit a real third party with a bogus key on every request.
   if (!process.env.LLM_MAIN_AI_ENDPOINT) {
-    return streamWithFallback(undefined, secondary, messages, signal)
+    return streamWithFallback(undefined, secondary, messages, signal, onFallback)
   }
 
   const primary: ChatProvider = {
@@ -40,5 +41,5 @@ export const streamChatCompletion = (
     name: 'LLM_MAIN_AI',
   }
 
-  return streamWithFallback(primary, secondary, messages, signal)
+  return streamWithFallback(primary, secondary, messages, signal, onFallback)
 }
