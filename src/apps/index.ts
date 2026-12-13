@@ -1,8 +1,10 @@
 // Manifests only — never an app's barrel: the proxy imports this registry and must not pull in components.
+import { HUB_FEATURES } from './features'
 import { tutorialsManifest } from './tutorials/manifest'
-import type { AppManifest, RagCategory } from './types'
+import type { AppFeature, AppManifest, RagCategory } from './types'
 
-export type { AppManifest, RagCategory } from './types'
+export { HUB_FEATURES, RAG_CHAT_FEATURES, type RagChatFeatureId } from './features'
+export type { AppFeature, AppManifest, RagCategory } from './types'
 
 export const APPS = [tutorialsManifest] as const satisfies readonly AppManifest[]
 
@@ -17,6 +19,18 @@ export type App = (typeof APPS)[number]
 export type AppId = App['id']
 export type AppRole<A extends AppId> = Extract<App, { id: A }>['roles'][number]['id']
 export type AppRoles = Partial<Record<AppId, string>>
+
+// The hub tree: the hub itself or an app owns each feature.
+export type FeatureOwner = AppId | 'hub'
+export type FeatureId<O extends FeatureOwner> = O extends AppId
+  ? Extract<App, { id: O }>['features'][number]['id']
+  : (typeof HUB_FEATURES)[number]['id']
+
+export const getFeatures = (owner: FeatureOwner): readonly AppFeature[] =>
+  owner === 'hub' ? HUB_FEATURES : getApp(owner).features
+
+export const getFeatureLabel = (owner: FeatureOwner, featureId: string): string =>
+  getFeatures(owner).find((f) => f.id === featureId)?.label ?? featureId
 
 export interface AppAccess {
   isRoot: boolean
