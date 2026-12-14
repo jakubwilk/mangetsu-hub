@@ -128,6 +128,9 @@ Wyjątek: jeśli hook wymaga zmiennej lub elementu stanu (np. `useRef` zainicjow
   **OVH AI Endpoints**: `LLM_FALLBACK_AI_ENDPOINT` / `LLM_FALLBACK_AI_API_KEY` /
   `LLM_FALLBACK_AI_MODEL`), gdy primary zawiedzie —
   logika w `src/server/ai/fallback.ts` i `src/server/ai/endpoint.ts`
+- Thinking modelu ma osobny budżet od odpowiedzi (`max_tokens` = suma obu, przerwanie myślenia
+  w `server/chat/stream.ts`) — limity w `src/server/ai/budget.ts`. Opcjonalny `reasoning_effort`
+  dla primary: `LLM_MAIN_AI_REASONING_EFFORT` (puste = domyślne zachowanie modelu)
 - API obu providerów kompatybilne z OpenAI; używaj pakietu `openai` npm z własnym `baseURL`
 - Każdy endpoint ma **osobny URL** — trzymaj go w odpowiedniej zmiennej env, nie hardkoduj
 - Embeddingi przez osobny endpoint z własnym kluczem (`LLM_AI_EMBEDDING_ENDPOINT` /
