@@ -2,7 +2,7 @@ import OpenAI from 'openai'
 
 import { normalizeEndpoint } from './endpoint'
 import { type ChatProvider, streamWithFallback } from './fallback'
-import { requireModel } from './model'
+import { readReasoningEffort, requireModel } from './model'
 
 // Shared fallback client — used directly by guardrails.ts, and as the automatic
 // fallback client for chat when the primary (LLM_MAIN_AI) fails.
@@ -39,6 +39,7 @@ export const streamChatCompletion = (
     client: llmClient,
     model: requireModel('LLM_MAIN_AI_MODEL'),
     name: 'LLM_MAIN_AI',
+    reasoningEffort: readReasoningEffort('LLM_MAIN_AI_REASONING_EFFORT'),
   }
 
   return streamWithFallback(primary, secondary, messages, signal, onFallback)

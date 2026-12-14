@@ -3,10 +3,17 @@ import type {
   ChatCompletionChunk,
   ChatCompletionMessageParam,
 } from 'openai/resources/chat/completions'
+import type { ReasoningEffort } from 'openai/resources/shared'
 
+import { MAX_COMPLETION_TOKENS } from './budget'
 import { splitDelta } from './content'
 
-export type ChatProvider = { client: OpenAI; model: string; name: string }
+export type ChatProvider = {
+  client: OpenAI
+  model: string
+  name: string
+  reasoningEffort?: ReasoningEffort
+}
 
 // The openai SDK wraps network failures in a generic APIConnectionError whose `message` is
 // always "Connection error." — the real cause (DNS, TLS, timeout, ...) is nested in `cause`,
@@ -29,11 +36,25 @@ const describeError = (err: unknown): string => {
 
 const CHAT_COMPLETION_OPTIONS = {
   temperature: 0.3,
-  // Reasoning models spend part of this on thinking before the answer starts.
-  max_tokens: 8192,
+  max_tokens: MAX_COMPLETION_TOKENS,
   stream: true as const,
   stream_options: { include_usage: true },
 }
+
+const createStream = (
+  provider: ChatProvider,
+  messages: ChatCompletionMessageParam[],
+  signal: AbortSignal | undefined,
+) =>
+  provider.client.chat.completions.create(
+    {
+      model: provider.model,
+      messages,
+      ...CHAT_COMPLETION_OPTIONS,
+      ...(provider.reasoningEffort && { reasoning_effort: provider.reasoningEffort }),
+    },
+    { signal },
+  )
 
 // Falls back from `primary` to `secondary` only if `primary` fails before it has streamed
 // any answer text (thinking doesn't count) — once the answer has reached the caller, switching
@@ -50,10 +71,7 @@ export async function* streamWithFallback(
   if (primary) {
     let tokenSent = false
     try {
-      const stream = await primary.client.chat.completions.create(
-        { model: primary.model, messages, ...CHAT_COMPLETION_OPTIONS },
-        { signal },
-      )
+      const stream = await createStream(primary, messages, signal)
       for await (const chunk of stream) {
         if (splitDelta(chunk.choices[0]?.delta?.content).text) tokenSent = true
         yield chunk
@@ -70,10 +88,7 @@ export async function* streamWithFallback(
     }
   }
 
-  const stream = await secondary.client.chat.completions.create(
-    { model: secondary.model, messages, ...CHAT_COMPLETION_OPTIONS },
-    { signal },
-  )
+  const stream = await createStream(secondary, messages, signal)
   for await (const chunk of stream) {
     yield chunk
   }
