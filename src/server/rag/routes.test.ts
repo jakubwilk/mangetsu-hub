@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   deleteDocument: vi.fn(),
   listDocuments: vi.fn(),
   fetchForumTopic: vi.fn(),
+  reportError: vi.fn(),
 }))
 
 vi.mock('server/auth', () => ({ auth: vi.fn() }))
@@ -18,6 +19,10 @@ vi.mock('./ingest', () => ({
   listDocuments: mocks.listDocuments,
 }))
 vi.mock('./sources/forum', () => ({ fetchForumTopic: mocks.fetchForumTopic }))
+vi.mock('server/errors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('server/errors')>()),
+  reportError: mocks.reportError,
+}))
 
 const SECRET = 'n8n-secret'
 const URL_BASE = 'http://localhost/api/internal/rag/documents'
@@ -145,14 +150,22 @@ describe('documentsPut', () => {
     expect((await put({ ...forumDocument, forumUrl: 'https://x' })).status).toBe(422)
   })
 
-  it('hides unexpected failures behind 503', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    mocks.ingestDocument.mockRejectedValueOnce(new Error('connection refused at 10.0.0.1'))
+  it('hides unexpected failures behind 503 with the error code and reports them', async () => {
+    const err = new Error('connection refused at 10.0.0.1')
+    mocks.ingestDocument.mockRejectedValueOnce(err)
 
     const response = await put(document)
+    const body = await response.json()
 
     expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({ error: 'Usługa chwilowo niedostępna.' })
+    expect(body).toEqual({
+      error: `Usługa chwilowo niedostępna (kod: ${body.traceId.slice(0, 8)}).`,
+      traceId: expect.any(String),
+    })
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ owner: 'hub', feature: 'rag-internal', step: 'ingest' }),
+      err,
+    )
   })
 })
 

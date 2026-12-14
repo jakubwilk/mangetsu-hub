@@ -1,47 +1,48 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { readJsonBody, requireRoot, verifyOrigin } from 'server/authorize'
+import { NextResponse } from 'next/server'
+import { readJsonBody } from 'server/authorize'
 import { db } from 'server/db'
 import { emitEvent } from 'server/events'
+import { defineFeature, type FeatureContext } from 'server/feature'
 import { findUserWithDiscordId } from 'server/users'
 
-export const DELETE = async (request: NextRequest, ctx: RouteContext<'/api/admin/users/[id]'>) => {
-  const originError = verifyOrigin(request)
-  if (originError) return originError
+type UserContext = FeatureContext<RouteContext<'/api/admin/users/[id]'>>
 
-  const authResult = await requireRoot()
-  if (authResult instanceof NextResponse) return authResult
+export const DELETE = defineFeature(
+  { owner: 'hub', feature: 'admin', access: 'root' },
+  async ({ request, ctx, trace }: UserContext) => {
+    const { id } = await ctx.params
 
-  const { id } = await ctx.params
+    const body = await readJsonBody(request)
+    if (body instanceof NextResponse) return body
 
-  const body = await readJsonBody(request)
-  if (body instanceof NextResponse) return body
+    const target = await findUserWithDiscordId(id)
+    if (!target) {
+      return NextResponse.json({ error: 'Nie znaleziono użytkownika.' }, { status: 404 })
+    }
+    if (target.isRoot) {
+      return NextResponse.json({ error: 'Nie można usunąć administratora.' }, { status: 403 })
+    }
 
-  const target = await findUserWithDiscordId(id)
-  if (!target) {
-    return NextResponse.json({ error: 'Nie znaleziono użytkownika.' }, { status: 404 })
-  }
-  if (target.isRoot) {
-    return NextResponse.json({ error: 'Nie można usunąć administratora.' }, { status: 403 })
-  }
+    // Cascades to sessions, app roles, conversations and rate limits.
+    await trace.step('delete', () => db.user.delete({ where: { id } }))
 
-  // Cascades to sessions, app roles, conversations and rate limits.
-  await db.user.delete({ where: { id } })
+    let webhookOk = true
+    try {
+      await emitEvent({
+        type: 'user.deleted',
+        data: {
+          id,
+          discordId: target.discordId,
+          name: target.name,
+          email: target.email,
+          notify: body.notify === true,
+        },
+      })
+    } catch (err) {
+      trace.report('notify', err)
+      webhookOk = false
+    }
 
-  let webhookOk = true
-  try {
-    await emitEvent({
-      type: 'user.deleted',
-      data: {
-        id,
-        discordId: target.discordId,
-        name: target.name,
-        email: target.email,
-        notify: body.notify === true,
-      },
-    })
-  } catch {
-    webhookOk = false
-  }
-
-  return NextResponse.json({ ok: true, webhookOk })
-}
+    return NextResponse.json({ ok: true, webhookOk })
+  },
+)

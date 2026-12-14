@@ -1,5 +1,6 @@
 import type { ChatCompletionChunk } from 'openai/resources/chat/completions'
 import { streamChatCompletion } from 'server/ai'
+import { MAX_THINKING_CHARS } from 'server/ai/budget'
 import { saveExchange } from 'server/conversations'
 import { releaseRateLimit } from 'server/rateLimit'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -37,6 +38,7 @@ describe('createChatStream', () => {
     ip: '127.0.0.1',
     requestDate: new Date('2026-10-03'),
     requestsUsed: 1,
+    trace: { id: 'abcd1234-0000-0000-0000-000000000000', report: vi.fn() },
   }
 
   const run = async (chunks: ChatCompletionChunk[]) => {
@@ -97,23 +99,33 @@ describe('createChatStream', () => {
     expect(saveExchange).toHaveBeenCalledWith(expect.objectContaining({ answer: 'Na podstawie.' }))
   })
 
-  it('aborts a model that keeps thinking without answering', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const thought = {
+  const thinkingChunk = (chars: number) =>
+    ({
       choices: [
         {
           delta: {
-            content: [
-              { type: 'thinking', thinking: [{ type: 'text', text: 'z/t? '.repeat(1000) }] },
-            ],
+            content: [{ type: 'thinking', thinking: [{ type: 'text', text: 'z'.repeat(chars) }] }],
           },
           index: 0,
           finish_reason: null,
         },
       ],
-    } as unknown as ChatCompletionChunk
+    }) as unknown as ChatCompletionChunk
 
-    const output = await run([thought, thought, thought, chunk('Odpowiedź.', 'stop')])
+  it('lets a model think up to the thinking budget and saves its answer', async () => {
+    const half = thinkingChunk(MAX_THINKING_CHARS / 2)
+
+    const output = await run([half, half, chunk('Odpowiedź.', 'stop')])
+
+    expect(output).not.toContain(JSON.stringify({ type: 'error', message: THINKING_LIMIT_MESSAGE }))
+    expect(saveExchange).toHaveBeenCalledWith(expect.objectContaining({ answer: 'Odpowiedź.' }))
+  })
+
+  it('aborts a model that keeps thinking without answering', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const half = thinkingChunk(MAX_THINKING_CHARS / 2)
+
+    const output = await run([half, half, thinkingChunk(1), chunk('Odpowiedź.', 'stop')])
 
     const signal = vi.mocked(streamChatCompletion).mock.calls[0][1]
     expect(signal?.aborted).toBe(true)
@@ -121,7 +133,38 @@ describe('createChatStream', () => {
     expect(output).not.toContain('Odpowiedź.')
     expect(saveExchange).not.toHaveBeenCalled()
     expect(releaseRateLimit).toHaveBeenCalledWith('user-1', 'tutorials', streamParams.requestDate)
+    expect(streamParams.trace.report).not.toHaveBeenCalled()
     errorSpy.mockRestore()
+  })
+
+  it('reports a model failure and sends the error code to the client', async () => {
+    const err = new Error('socket hang up')
+    vi.mocked(streamChatCompletion).mockReturnValue(
+      (async function* (): AsyncGenerator<ChatCompletionChunk> {
+        throw err
+      })(),
+    )
+
+    const output = await new Response(createChatStream(streamParams)).text()
+
+    expect(output).toContain(
+      JSON.stringify({
+        type: 'error',
+        message: 'Błąd połączenia z modelem AI: socket hang up (kod: abcd1234).',
+      }),
+    )
+    expect(streamParams.trace.report).toHaveBeenCalledWith('stream', err)
+    expect(releaseRateLimit).toHaveBeenCalledWith('user-1', 'tutorials', streamParams.requestDate)
+  })
+
+  it('reports the primary model failure the answer survived', async () => {
+    await run([chunk('Odpowiedź.', 'stop')])
+    const onFallback = vi.mocked(streamChatCompletion).mock.calls[0][2]!
+    const err = new Error('LLM_MAIN_AI failed')
+
+    onFallback(err)
+
+    expect(streamParams.trace.report).toHaveBeenCalledWith('llm-primary', err)
   })
 
   it('aborts the model call when the client disconnects', async () => {

@@ -74,7 +74,8 @@ Dodanie mini-apki:
 
 - **Logowanie** wyłącznie przez Discord OAuth.
 - **Role:** `users.isRoot` (globalny ROOT, ustawiany tylko w bazie) oraz `app_roles` (`userId`, `app`, `role`). Rola walidowana jest w kodzie względem rejestru.
-- **Ochrona tras:** `src/proxy.ts` przekierowuje użytkownika bez dostępu. Route Handlery sprawdzają rolę przez `requireAppRole()` lub `requireRoot()`, a mutacje dodatkowo przez `verifyOrigin()`.
+- **Ochrona tras:** `src/proxy.ts` przekierowuje użytkownika bez dostępu. Każdy Route Handler przechodzi przez `defineFeature()` (`src/server/feature.ts`): mutacje z sesją sprawdza `verifyOrigin()`, potem rola (`requireAppRole()`), ROOT (`requireRoot()`) albo sekret n8n (`requireInternal()`).
+- **Błędy:** funkcjonalności tworzą drzewo `apka › funkcjonalność › krok` (manifesty, `HUB_FEATURES`). Nieoczekiwany błąd trafia do logu i do n8n jako `system.error`, a użytkownik dostaje komunikat z kodem (`kod: abcd1234` = początek `traceId`).
 - **Izolacja subdomen:** hub współdzieli domenę `thalverntable.app` z niezależnymi aplikacjami (inne subdomeny, domena główna). Dlatego:
   - cookies Auth.js są host-only (bez atrybutu `Domain`), więc nie trafiają do innych subdomen;
   - przy HTTPS mają prefiks `__Host-`, więc przeglądarka odrzuci cookie o tej nazwie ustawione przez sąsiednią subdomenę lub domenę główną;
@@ -133,7 +134,7 @@ markdown, sourceUrl? }` albo `{ app, slug, category, forumUrl, title? }` → `{ 
 ### Zaplecze n8n
 
 Aplikacja wysyła zdarzenia jednym webhookiem (`server/events.ts`, `POST N8N_EVENTS_WEBHOOK_URL`,
-body `{ type, data, occurredAt }`); n8n woła z powrotem wewnętrzne API z `INTERNAL_API_SECRET`.
+body `{ type, data, traceId?, occurredAt }`); n8n woła z powrotem wewnętrzne API z `INTERNAL_API_SECRET`.
 
 | Zdarzenie                       | `data`                                                                                 | Workflow n8n                                                                                                                           |
 | ------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -141,6 +142,7 @@ body `{ type, data, occurredAt }`); n8n woła z powrotem wewnętrzne API z `INTE
 | `user.deleted`                  | `id, discordId, name, email, notify`                                                   | **Hub events** → przy `notify` wiadomość na Discordzie                                                                                 |
 | `rag.source_submitted`          | `app, slug, title, category, markdown, sourceUrl?, mode, chars, changes?, submittedBy` | **Hub events** odpowiada od razu → **RAG add source**: akceptacja ROOT (Discord, bot) → `PUT documents` → powiadomienie autora         |
 | `rag.document_delete_requested` | `app, slug, title, category, sourceUrl, chunks, submittedBy`                           | **Hub events** odpowiada od razu → **RAG remove document**: akceptacja ROOT (Discord, bot) → `DELETE documents` → powiadomienie autora |
+| `system.error`                  | `owner, feature, featureLabel, step, node, message, stack, path, method, userId`       | **Hub events** → **Error workflow** (kanał Discord) — gałąź w przygotowaniu (Etap B planu orkiestracji)                                |
 
 **RAG forum sync** (cron, co noc): `GET documents` → `PUT` z `forumUrl` dla dokumentów z forum →
 podsumowanie na Discordzie, gdy coś się zmieniło. Błąd zdarzenia nie cofa zmiany w adminie — UI

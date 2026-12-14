@@ -249,51 +249,79 @@ Oczekiwane błędy (4xx, `IngestError`, brak uprawnień) nie są raportowane —
 
 ## Etap A — Drzewo i orchestrator w kodzie (bez zmian zachowania dla użytkownika)
 
-- [ ] `apps/types.ts`: `features: readonly { id; label }[]` w `AppManifest`; `tutorials/manifest.ts`:
+Doprecyzowania przy realizacji (2026-12-13):
+
+- Istniejące 503 z `catch` (sesje, limit, kontekst czatu, `ingestNow`, `documentsPut`) zostają, ale
+  idą przez `trace.fail` — raport + komunikat z kodem; statusy bez zmian
+- Kod błędu jest w treści `error` / `message` (`… (kod: abcd1234).`) — front pokazuje `err.message`,
+  więc `requestJson`, `ChatView` i typ zdarzenia SSE bez zmian
+- `server/ai` nie zna orchestratora: `streamWithFallback(…, onFallback)` (domyślnie log), `stream.ts`
+  przekazuje `trace.report('llm-primary', …)`
+- **Bez `after()`**: działa tylko w zakresie requestu (w testach i w streamie po zwróceniu odpowiedzi
+  rzuca), a `next start` na Coolify to długo żyjący proces — raport to `void reportError(…)`, które
+  nigdy nie rzuca
+- `RAG_CHAT_FEATURES` / `HUB_FEATURES` w `apps/features.ts` (eksport przez rejestr); test rejestru
+  pilnuje, że apka z `rag` deklaruje funkcjonalności silnika czatu
+- Limit myślenia modelu (`ThinkingLimitError`) nie jest raportowany — to ograniczenie modelu, nie awaria
+
+- [x] `apps/types.ts`: `features: readonly { id; label }[]` w `AppManifest`; `tutorials/manifest.ts`:
       `chat`, `sessions`, `rate-limit`, `sources`, `documents` (etykiety PL)
-- [ ] `apps/index.ts`: `HUB_FEATURES` (`admin`, `rag-internal`), typy `FeatureOwner = AppId | 'hub'`,
+- [x] `apps/index.ts`: `HUB_FEATURES` (`admin`, `rag-internal`), typy `FeatureOwner = AppId | 'hub'`,
       `FeatureId<O>`, `getFeatureLabel`; test rejestru: unikalne id funkcjonalności
-- [ ] `server/errors.ts`: `reportError({ owner, feature, step?, traceId, err, userId?, path, method })`
-      — jedna linia `console.error` + `emitEvent` po odpowiedzi (`after()` z `next/server` —
-      zweryfikować w docs Next 16 przed użyciem), błąd wysyłki tylko logowany (bez pętli); stack ≤ 3000
-      znaków, bez treści requestu (PII) + testy
-- [ ] `server/events.ts`: zdarzenie `system.error`; koperta dostaje `traceId?` + test
-- [ ] `server/feature.ts`: `defineFeature(options, handler)` → handler Route Handlera `(request, ctx)`;
-      `access`: `{ roles }` (apka, przez `requireAppRole`) | `'root'` | `'internal'` (`requireInternal`);
-      `verifyOrigin` automatycznie dla metod ≠ GET/HEAD przy dostępie sesyjnym; kontekst handlera
-      `{ request, ctx, session?, trace }`; `trace.step(name, fn)` oznacza krok, w którym poleciał wyjątek;
-      500 → `{ error: 'Wystąpił nieoczekiwany błąd (kod: <8 znaków>).', traceId }` + testy (każdy
-      rodzaj dostępu, origin, 4xx bez raportu, wyjątek → raport z krokiem i 500)
-- [ ] Migracja tras na `defineFeature` (wzorzec: usunąć ręczne `verifyOrigin`/`require*`, zostawić logikę):
-      `server/chat/routes.ts` (4 handlery; `trace` przekazany do `createChatStream`),
-      `apps/tutorials/routes/{sources,documents,submit}.ts`, `server/rag/routes.ts` (`internal`),
-      `src/app/api/admin/users/[id]/route.ts`, `…/apps/[app]/route.ts` (`root`)
-- [ ] Błędy poza handlerem: `server/chat/stream.ts` (catch streamu → `reportError`, rozłączenie klienta
-      pomijane; zdarzenie SSE `error` niesie `traceId`), `server/ai/fallback.ts` (porażka primary →
-      raport kroku `llm-primary`, odpowiedź dalej z fallbacku)
-- [ ] Testy istniejących tras dostosowane (asercje statusów bez zmian merytorycznych)
-- [ ] Front: `common/api` (`requestJson`) i `chat` pokazują kod błędu w toaście/wiadomości
-- [ ] CLAUDE.md: reguła „każdy Route Handler przez `defineFeature`, funkcjonalność z manifestu”,
+- [x] `server/errors.ts`: `reportError(context, err)` — jedna linia `console.error` + `emitEvent`
+      (bez `after()`, patrz wyżej), błąd wysyłki tylko logowany (bez pętli); stack ≤ 3000 znaków, bez
+      treści requestu (PII); `withErrorCode` + testy
+- [x] `server/events.ts`: zdarzenie `system.error`; koperta dostaje `traceId?` + test
+- [x] `server/feature.ts`: `defineFeature(options, handler)` → handler Route Handlera `(request, ctx)`;
+      `access`: `{ roles }` | `'root'` | `'internal'`; `verifyOrigin` dla metod ≠ GET/HEAD przy dostępie
+      sesyjnym; kontekst `{ request, ctx, session, trace }`; `trace.step` / `report` / `fail`;
+      500 → `{ error: 'Wystąpił nieoczekiwany błąd (kod: <8 znaków>).', traceId }` + testy
+- [x] Migracja tras na `defineFeature`: `server/chat/routes.ts` (4 handlery, `trace` do
+      `createChatStream`), `apps/tutorials/routes/{sources,documents,submit}.ts`
+      (`requireTutorialsEditor` → `EDITOR_ACCESS`), `server/rag/routes.ts` (`internal`), admin (`root`)
+- [x] Błędy poza handlerem: `server/chat/stream.ts` (raport kroku `stream`, rozłączenie klienta
+      pomijane, kod w zdarzeniu SSE `error`), `server/ai/fallback.ts` (`onFallback` → `llm-primary`)
+- [x] Testy istniejących tras dostosowane (asercje statusów bez zmian merytorycznych) + nowe asercje
+      raportów i 500 z krokiem
+- [x] Front: bez zmian — kod błędu w komunikacie z serwera
+- [x] CLAUDE.md: reguła „każdy Route Handler przez `defineFeature`, funkcjonalność z manifestu”,
       wiersze `server/feature.ts`, `server/errors.ts`; README
-- [ ] Weryfikacja: test / lint / tsc / build; lokalnie z `N8N_EVENTS_WEBHOOK_URL` pustym — wymuszony
-      wyjątek (np. zatrzymana baza) → 500 z kodem, linia w logu z `tutorials › documents › <krok>`
+- [~] Weryfikacja: test / lint / tsc / build zielone — ręczny test w dev (zatrzymana baza → 500/503
+  z kodem, linia w logu `tutorials › documents › <krok>`) i `pnpm rag:eval` czekają na użytkownika
 
 ## Etap B — n8n (zgodnie z zasadami CLAUDE.md: SDK → best practices → walidacja → test z pin data)
 
-- [ ] **Error workflow** (wspólny, tag `Common`): nowe wejście `channel` (puste/`email` = jak dziś);
-      po „AI error analysis” Switch → `Build email` → `Send email` | `Build Discord message` (≤ 2000
-      znaków: waga, `node` = ścieżka w drzewie, komunikat, przyczyna, kroki, kod/trace) → Discord
-      (bot „Mangetsu-HUB: Discord Bot account”, kanał ROOT); obie gałęzie → `Save error and notification`;
-      prompt analizy rozróżnia `source: 'mangetsu-hub'` (błąd aplikacji, nie węzła n8n)
-- [ ] **Hub events**: wyjście `system.error` → 202 → Execute Workflow „Error workflow”
-      (`source: 'mangetsu-hub'`, `workflowId: 'mangetsu-hub'`, `workflowName: 'Mangetsu HUB'`,
-      `node: 'apka › funkcjonalność › krok'`, `executionId: traceId`, `message`, `stack`,
-      `inputData` {path, method, userId}, `channel: 'discord'`, bez czekania na zakończenie)
-- [ ] Testy z pełnym pin data: Error workflow — bez `channel` (mail, jak dotychczasowi wołający),
-      `discord`, anti-spam (powtórka → tylko licznik); Hub events — `system.error` + regresja
-      istniejących gałęzi. Węzły Data table (`n8n_errors`) mogą nie dać się przypiąć — wtedy pytam
-      o zgodę przed testem (zapis do tabeli)
-- [ ] Publikacja zmian n8n (użytkownik) **przed** deployem kodu
+Doprecyzowania przy realizacji (2026-12-13):
+
+- Jeden węzeł `Build notification` (dawny `Build email`) liczy mail **i** `discordContent`, Switch
+  `Route by channel` stoi za nim — `Save error and notification` czyta jedno źródło
+  (`$('Build notification')`), niezależnie od gałęzi
+- Błąd Discorda (wyjście błędu `Send Discord message`) → `Send email`, raport nie ginie
+- Treść Discorda: `@` neutralizowane zero-width space (komunikat błędu to dane niezaufane, bez
+  pingów `@everyone`), stos w bloku kodu tylko w pozostałym budżecie 2000 znaków
+- `executionUrl` do wykonania n8n nie jest budowany dla `source: 'mangetsu-hub'` (trace ≠ wykonanie)
+- `inputData` z Hub events: `path`, `method`, `userId`, `owner`, `feature`, `step`, `traceId`,
+  `occurredAt`; `description`: `<featureLabel> · <METHOD> <path>`
+
+- [x] **Error workflow** (wspólny, tag `Common`): nowe wejście `channel` (puste/`email` = jak dziś);
+      po „AI error analysis” `Build notification` → Switch → `Send email` | `Send Discord message`
+      (≤ 2000 znaków: waga, `node` = ścieżka w drzewie, komunikat, przyczyna, kroki, kod/trace;
+      bot „Mangetsu-HUB: Discord Bot account”, kanał ROOT); obie gałęzie → `Save error and notification`;
+      prompt i schemat analizy rozróżniają `source: 'mangetsu-hub'` (błąd aplikacji, nie węzła n8n)
+- [x] **Hub events**: wyjście `system.error` (4, fallback „Unknown” → 5) → 202 → `Report to Error
+      workflow` (`source: 'mangetsu-hub'`, `workflowId: 'mangetsu-hub'`, `workflowName: 'Mangetsu HUB'`,
+      `node`, `executionId: traceId`, `message`, `stack`, `inputData`, `channel: 'discord'`, bez czekania)
+- [x] Testy z pełnym pin data (Data table, AI, Execute Workflow i sub-workflowy też przypięte — zero
+      zapisów i wywołań na zewnątrz): Error workflow — bez `channel` → mail (#852), `Discord` +
+      `mangetsu-hub` → Discord, pusty link wykonania, `@everyone` zneutralizowany (#853), anti-spam →
+      tylko licznik (#854), bez analizy AI + długi stos → surowe dane, blok kodu domknięty (#855);
+      Hub events — `system.error` → 202 (#856), nieznany → 400 (#857), zmiana roli (#858),
+      zgłoszenie źródła → 202 (#859). **Niesprawdzone pin data** (smoke w Etapie C): wyrażenia
+      w przypiętych węzłach (mapowanie `Report to Error workflow`, zapis do `n8n_errors`, temat/treść
+      maila, wysyłka na Discord), fallback Discord → mail, `callerPolicy` Error workflow
+      (`workflowsFromSameOwner`) dla Hub events
+- [x] Publikacja zmian n8n **przed** deployem kodu (za zgodą użytkownika, 2026-12-13) — najpierw
+      Error workflow (`76b9f347`), potem Hub events (`1d80daff`)
 
 ## Etap C — Wdrożenie
 

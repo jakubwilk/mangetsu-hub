@@ -1,5 +1,6 @@
 import { BookOpen } from 'lucide-react'
 
+import { RAG_CHAT_FEATURES } from '../features'
 import type { AppManifest } from '../types'
 
 export const tutorialsManifest = {
@@ -14,6 +15,11 @@ export const tutorialsManifest = {
     { id: 'EDITOR', label: 'Redaktor' },
   ],
   enabled: true,
+  features: [
+    ...RAG_CHAT_FEATURES,
+    { id: 'sources', label: 'Zgłaszanie źródeł' },
+    { id: 'documents', label: 'Zarządzanie dokumentami' },
+  ],
   rag: {
     categories: [
       { id: 'realia', label: 'Realia' },

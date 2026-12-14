@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { emitEvent, type HubEvent } from 'server/events'
+import type { Trace } from 'server/feature'
 import { type DocumentInput, ingestDocument, IngestError, type SourceSubmission } from 'server/rag'
 import { findUserWithDiscordId } from 'server/users'
 
@@ -17,24 +18,32 @@ export const ingestErrorResponse = (err: unknown) => {
 }
 
 // An EDITOR's change waits for ROOT, who decides on Discord through n8n.
-export const requestApproval = async (event: HubEvent, message: string) => {
+export const requestApproval = async (trace: Trace, event: HubEvent, message: string) => {
   try {
     await emitEvent(event)
   } catch (err) {
-    console.error(`[${event.type}] event failed:`, err instanceof Error ? err.message : err)
-    return errorResponse('Nie udało się wysłać zgłoszenia. Spróbuj ponownie później.', 502)
+    return trace.fail(
+      'notify',
+      err,
+      502,
+      'Nie udało się wysłać zgłoszenia. Spróbuj ponownie później.',
+    )
   }
   return NextResponse.json({ message })
 }
 
 // ROOT's own change is applied at once — asking ROOT to approve it would only add a step.
-export const ingestNow = async (input: DocumentInput, message: string) => {
+export const ingestNow = async (trace: Trace, input: DocumentInput, message: string) => {
   try {
     await ingestDocument(input)
   } catch (err) {
     if (err instanceof IngestError) return errorResponse(err.message, err.status)
-    console.error('[rag] document ingest failed:', err instanceof Error ? err.message : err)
-    return errorResponse('Nie udało się zapisać dokumentu. Spróbuj ponownie później.', 503)
+    return trace.fail(
+      'ingest',
+      err,
+      503,
+      'Nie udało się zapisać dokumentu. Spróbuj ponownie później.',
+    )
   }
   return NextResponse.json({ message })
 }

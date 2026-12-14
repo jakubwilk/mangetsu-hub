@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createRagChatRoutes } from './routes'
 
-const { authMock, conversationMock, rateLimitMock } = vi.hoisted(() => ({
+const { authMock, conversationMock, rateLimitMock, reportErrorMock } = vi.hoisted(() => ({
   authMock: vi.fn(),
+  reportErrorMock: vi.fn(),
   conversationMock: { findMany: vi.fn(), deleteMany: vi.fn() },
   rateLimitMock: { findUnique: vi.fn() },
 }))
@@ -14,6 +15,10 @@ vi.mock('server/auth', () => ({ auth: authMock }))
 vi.mock('server/db', () => ({ db: { conversation: conversationMock, rateLimit: rateLimitMock } }))
 vi.mock('server/ai', () => ({}))
 vi.mock('server/rag', () => ({}))
+vi.mock('server/errors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('server/errors')>()),
+  reportError: reportErrorMock,
+}))
 
 const config = {
   app: 'tutorials',
@@ -26,6 +31,8 @@ const { sessionsDelete, sessionsGet, rateLimitGet } = createRagChatRoutes(config
 
 const HOST = 'mangetsu.thalverntable.app'
 
+const get = (path: string) => new NextRequest(`https://${HOST}${path}`, { headers: { host: HOST } })
+
 beforeEach(() => {
   vi.resetAllMocks()
   authMock.mockResolvedValue({ user: { id: 'u1', isRoot: false, apps: { tutorials: 'USER' } } })
@@ -37,7 +44,7 @@ describe('GET /api/tutorials/sessions', () => {
   it('lists only the caller’s own sessions in this app', async () => {
     conversationMock.findMany.mockResolvedValue([{ sessionId: 's1' }, { sessionId: 's2' }])
 
-    const res = await sessionsGet()
+    const res = await sessionsGet(get('/api/tutorials/sessions'))
 
     expect(await res.json()).toEqual({ sessionIds: ['s1', 's2'] })
     expect(conversationMock.findMany).toHaveBeenCalledWith(
@@ -48,7 +55,21 @@ describe('GET /api/tutorials/sessions', () => {
   it('rejects a user without a role in tutorials', async () => {
     authMock.mockResolvedValue({ user: { id: 'u1', isRoot: false, apps: {} } })
 
-    expect((await sessionsGet()).status).toBe(403)
+    expect((await sessionsGet(get('/api/tutorials/sessions'))).status).toBe(403)
+  })
+
+  it('reports a database failure and answers 503 with the error code', async () => {
+    const err = new Error('db down')
+    conversationMock.findMany.mockRejectedValue(err)
+
+    const res = await sessionsGet(get('/api/tutorials/sessions'))
+
+    expect(res.status).toBe(503)
+    expect((await res.json()).error).toMatch(/^Usługa chwilowo niedostępna \(kod: [0-9a-f]{8}\)\.$/)
+    expect(reportErrorMock).toHaveBeenCalledWith(
+      expect.objectContaining({ owner: 'tutorials', feature: 'sessions', step: 'list' }),
+      err,
+    )
   })
 })
 
@@ -82,7 +103,9 @@ describe('GET /api/tutorials/rate-limit', () => {
   it('reports the caller’s usage against the app’s own daily limit', async () => {
     rateLimitMock.findUnique.mockResolvedValue({ count: 3 })
 
-    const res = await createRagChatRoutes({ ...config, dailyLimit: 5 }).rateLimitGet()
+    const res = await createRagChatRoutes({ ...config, dailyLimit: 5 }).rateLimitGet(
+      get('/api/tutorials/rate-limit'),
+    )
 
     expect(await res.json()).toEqual({ requestsUsed: 3, limit: 5 })
   })
@@ -90,7 +113,7 @@ describe('GET /api/tutorials/rate-limit', () => {
   it('falls back to the default limit', async () => {
     rateLimitMock.findUnique.mockResolvedValue(null)
 
-    const res = await rateLimitGet()
+    const res = await rateLimitGet(get('/api/tutorials/rate-limit'))
 
     expect(await res.json()).toEqual({ requestsUsed: 0, limit: DAILY_LIMIT })
   })

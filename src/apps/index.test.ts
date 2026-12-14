@@ -7,10 +7,13 @@ import {
   canAccessApp,
   getAccessibleApps,
   getAppByPath,
+  getFeatureLabel,
+  getFeatures,
   getRagCategories,
   isAppId,
   isRagCategory,
   isValidAppRole,
+  RAG_CHAT_FEATURES,
   toAppRoles,
 } from '.'
 
@@ -24,6 +27,28 @@ describe('APPS', () => {
     for (const app of APPS) {
       expect(existsSync(path.join(process.cwd(), 'src/app', app.path, 'page.tsx'))).toBe(true)
     }
+  })
+})
+
+describe('features', () => {
+  it('has unique feature ids within each owner', () => {
+    for (const owner of ['hub', ...APPS.map((app) => app.id)] as const) {
+      const ids = getFeatures(owner).map((f) => f.id)
+      expect(new Set(ids).size).toBe(ids.length)
+    }
+  })
+
+  it('declares the RAG chat engine features in every app with a knowledge base', () => {
+    for (const app of APPS.filter((a) => a.rag)) {
+      const ids = getFeatures(app.id).map((f) => f.id)
+      expect(ids).toEqual(expect.arrayContaining(RAG_CHAT_FEATURES.map((f) => f.id)))
+    }
+  })
+
+  it('labels a feature by owner and falls back to its id', () => {
+    expect(getFeatureLabel('tutorials', 'documents')).toBe('Zarządzanie dokumentami')
+    expect(getFeatureLabel('hub', 'admin')).toBe('Administracja')
+    expect(getFeatureLabel('hub', 'unknown')).toBe('unknown')
   })
 })
 

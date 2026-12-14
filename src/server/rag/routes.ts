@@ -1,7 +1,7 @@
 import { type AppId, getRagCategories, isAppId } from 'apps'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { readJsonBody } from 'server/authorize'
-import { requireInternal } from 'server/internal'
+import { defineFeature } from 'server/feature'
 
 import { IngestError } from './errors'
 import { deleteDocument, type DocumentInput, ingestDocument, listDocuments } from './ingest'
@@ -57,20 +57,17 @@ const parseDocumentBody = async (
   return { app, slug, category, title, markdown, sourceUrl: link }
 }
 
-export const documentsGet = async (request: NextRequest) => {
-  const authError = requireInternal(request)
-  if (authError) return authError
+// Called by n8n only: the shared secret instead of a session, no origin check.
+const internal = { owner: 'hub', feature: 'rag-internal', access: 'internal' } as const
 
+export const documentsGet = defineFeature(internal, async ({ request }) => {
   const app = toRagApp(request.nextUrl.searchParams.get('app'))
   if (!app) return errorResponse('Nieznana aplikacja.', 404)
 
   return NextResponse.json({ documents: await listDocuments(app) })
-}
+})
 
-export const documentsPut = async (request: NextRequest) => {
-  const authError = requireInternal(request)
-  if (authError) return authError
-
+export const documentsPut = defineFeature(internal, async ({ request, trace }) => {
   const body = await readJsonBody(request)
   if (body instanceof NextResponse) return body
 
@@ -80,15 +77,11 @@ export const documentsPut = async (request: NextRequest) => {
     return NextResponse.json(await ingestDocument(input))
   } catch (err) {
     if (err instanceof IngestError) return errorResponse(err.message, err.status)
-    console.error('[rag] document ingest failed:', err instanceof Error ? err.message : err)
-    return errorResponse('Usługa chwilowo niedostępna.', 503)
+    return trace.fail('ingest', err, 503, 'Usługa chwilowo niedostępna.')
   }
-}
+})
 
-export const documentsDelete = async (request: NextRequest) => {
-  const authError = requireInternal(request)
-  if (authError) return authError
-
+export const documentsDelete = defineFeature(internal, async ({ request }) => {
   const { searchParams } = request.nextUrl
   const app = toRagApp(searchParams.get('app'))
   if (!app) return errorResponse('Nieznana aplikacja.', 404)
@@ -98,4 +91,4 @@ export const documentsDelete = async (request: NextRequest) => {
 
   if (!(await deleteDocument(app, slug))) return errorResponse('Nie znaleziono dokumentu.', 404)
   return NextResponse.json({ deleted: true })
-}
+})

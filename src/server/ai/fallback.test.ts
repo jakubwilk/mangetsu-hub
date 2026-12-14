@@ -1,6 +1,7 @@
 import type { ChatCompletionChunk } from 'openai/resources/chat/completions'
 import { describe, expect, it, vi } from 'vitest'
 
+import { MAX_COMPLETION_TOKENS } from './budget'
 import { type ChatProvider, streamWithFallback } from './fallback'
 
 const chunk = (content: string): ChatCompletionChunk =>
@@ -12,11 +13,16 @@ const asyncIterable = (chunks: ChatCompletionChunk[]) => ({
   },
 })
 
-const provider = (name: string, create: ReturnType<typeof vi.fn>): ChatProvider =>
+const provider = (
+  name: string,
+  create: ReturnType<typeof vi.fn>,
+  extra: Partial<ChatProvider> = {},
+): ChatProvider =>
   ({
     client: { chat: { completions: { create } } },
     model: 'test-model',
     name,
+    ...extra,
   }) as unknown as ChatProvider
 
 const drain = async (gen: AsyncGenerator<ChatCompletionChunk>) => {
@@ -81,6 +87,31 @@ describe('streamWithFallback', () => {
     expect(logged).toContain('Connection error.')
     expect(logged).toContain('fetch failed')
     expect(logged).toContain('getaddrinfo ENOTFOUND host')
+    errorSpy.mockRestore()
+  })
+
+  it('hands the primary failure to onFallback instead of logging it', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onFallback = vi.fn()
+    const boom = new Error('boom')
+    const primaryCreate = vi.fn().mockRejectedValue(boom)
+    const secondaryCreate = vi.fn().mockResolvedValue(asyncIterable([chunk('fallback')]))
+
+    await drain(
+      streamWithFallback(
+        provider('LLM_AI', primaryCreate),
+        provider('OVH_AI', secondaryCreate),
+        [],
+        undefined,
+        onFallback,
+      ),
+    )
+
+    const reported = onFallback.mock.calls[0]?.[0] as Error
+    expect(reported.message).toContain('LLM_AI failed before streaming any tokens')
+    expect(reported.message).toContain('boom')
+    expect(reported.cause).toBe(boom)
+    expect(errorSpy).not.toHaveBeenCalled()
     errorSpy.mockRestore()
   })
 
@@ -176,6 +207,34 @@ describe('streamWithFallback', () => {
     expect(result).toHaveLength(1)
     expect(secondaryCreate).toHaveBeenCalledOnce()
     expect(errorSpy).not.toHaveBeenCalled()
+    errorSpy.mockRestore()
+  })
+
+  it('asks for thinking and answer budgets together', async () => {
+    const primaryCreate = vi.fn().mockResolvedValue(asyncIterable([chunk('hi')]))
+
+    await drain(
+      streamWithFallback(provider('LLM_AI', primaryCreate), provider('OVH_AI', vi.fn()), []),
+    )
+
+    expect(primaryCreate.mock.calls[0][0]).toMatchObject({ max_tokens: MAX_COMPLETION_TOKENS })
+  })
+
+  it('sends reasoning_effort only to the provider configured with it', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const primaryCreate = vi.fn().mockRejectedValue(new Error('boom'))
+    const secondaryCreate = vi.fn().mockResolvedValue(asyncIterable([chunk('fallback')]))
+
+    await drain(
+      streamWithFallback(
+        provider('LLM_AI', primaryCreate, { reasoningEffort: 'low' }),
+        provider('OVH_AI', secondaryCreate),
+        [],
+      ),
+    )
+
+    expect(primaryCreate.mock.calls[0][0]).toMatchObject({ reasoning_effort: 'low' })
+    expect(secondaryCreate.mock.calls[0][0]).not.toHaveProperty('reasoning_effort')
     errorSpy.mockRestore()
   })
 })
