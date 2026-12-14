@@ -1,5 +1,6 @@
 import type { AppId } from 'apps'
 import { streamChatCompletion } from 'server/ai'
+import { MAX_THINKING_CHARS } from 'server/ai/budget'
 import { splitDelta } from 'server/ai/content'
 import { type ChatMessage, saveExchange } from 'server/conversations'
 import { withErrorCode } from 'server/errors'
@@ -8,9 +9,6 @@ import { releaseRateLimit } from 'server/rateLimit'
 
 // Leading blank lines close a markdown table the model may have been cut off in the middle of.
 export const TRUNCATION_NOTE = '\n\n_Odpowiedź została ucięta — dopytaj o konkretną część._'
-
-// A reasoning model can loop in its thinking until max_tokens — cut it off well before that.
-const MAX_THINKING_CHARS = 12_000
 
 export const THINKING_LIMIT_MESSAGE =
   'Model nie poradził sobie z tym pytaniem — spróbuj sformułować je inaczej.'
