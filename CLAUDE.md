@@ -298,8 +298,8 @@ widać całość na raz. Commit zrobiony automatycznie ten moment przeskakuje.
   chunki + embeddingi tylko przy zmianie treści). Kategorie w manifeście apki (`rag.categories`).
   Treści nie ma w repo — lokalną bazę zasilaj zrzutem: `pnpm rag:dump` (np. z prod) → `pnpm rag:load`
 - **Hub mini-apek** pod `mangetsu.thalverntable.app`: `/` = logowanie albo kafelki, każda
-  mini-apka pod własną ścieżką (`/tutorials`, …). Rejestr: `src/apps/index.ts` (alias `apps`) złożony
-  z manifestów `src/apps/<id>/manifest.ts` (id, ścieżka, kafelek, role, `enabled`) — z niego korzystają
+  mini-apka pod własną ścieżką (`/tutorials`, `/characters-planner`, …). Rejestr: `src/apps/index.ts`
+  (alias `apps`) złożony z manifestów `src/apps/<id>/manifest.ts` (id, ścieżka, kafelek, role, `enabled`) — z niego korzystają
   proxy, kafelki, admin i walidacja ról. `enabled: false` → apka znika z kafelków i admina, jej strony
   i API zwracają 404, role w bazie zostają
 - Logowanie wyłącznie przez Discord OAuth (NextAuth v5, sesje w bazie) — brak logowania hasłem
@@ -373,6 +373,9 @@ Mini-apki żyją w `src/apps/<id>/` (rejestr: `src/apps/index.ts`, alias `apps`)
 | `server/`              | Config czatu `tutorialsChat` (prompt, synonimy, koszty PD), dostęp (`EDITOR`)                   |
 | `routes/`              | Czat z `createRagChatRoutes`, `sourcesPost`, `document*` (EDITOR → zdarzenie, ROOT → od razu)   |
 | `page/`                | `TutorialsPage` (ChatShell z `chat`), `DocumentsPage` (`/tutorials/docs`); nagłówek z `src/app` |
+
+Planer postaci (`src/apps/characters-planner/`, rola `USER`) ma na razie tylko `manifest.ts` i pustą
+stronę w `page/`.
 
 Nowy czat RAG = manifest (z `rag.categories` i `RAG_CHAT_FEATURES` w `features`) + `RagChatConfig`
 w `server/` + `createRagChatRoutes` w `routes/` + strona z komponentami `chat`. Jakość wyszukiwania

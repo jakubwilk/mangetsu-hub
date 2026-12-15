@@ -6,7 +6,8 @@ Prywatny hub aplikacji („mini-apek”) dla forum RPG Mangetsu, dostępny pod
 `mangetsu.thalverntable.app`. Jedno logowanie przez Discord daje dostęp do wszystkich mini-apek,
 do których użytkownik ma rolę. Każda mini-apka działa pod własnym URL-em. Pierwszą jest
 **Poradniki** (`/tutorials`): czat RAG odpowiadający na pytania o zasady forum na podstawie
-poradników (hybrid search: full-text + trigram + embeddingi).
+poradników (hybrid search: full-text + trigram + embeddingi). Drugą, na razie bez treści, jest
+**Planer postaci** (`/characters-planner`).
 
 ## Funkcjonalności
 
@@ -30,6 +31,7 @@ poradników (hybrid search: full-text + trigram + embeddingi).
     kategorii i treści (dokument z forum: treść tylko z wątku, „Pobierz aktualną treść z forum”)
     oraz usuwanie. Zmiany i usunięcia EDITORA czekają na akceptację ROOT; ROOT zapisuje, dodaje
     i usuwa od razu.
+- **Planer postaci (`/characters-planner`):** w przygotowaniu — sam routing i pusta strona.
 - **Ogłoszenia** (`docs/notices.json`) wspólne dla całego huba, pod ikoną dzwonka w nagłówku. Nagłówek popovera pokazuje też wersję aplikacji z `package.json`.
 
 ## Stack technologiczny
@@ -63,8 +65,8 @@ Dodanie mini-apki:
 
 1. Folder `src/apps/<id>` z `manifest.ts` i wpis manifestu w rejestrze `APPS` (`src/apps/index.ts`).
 2. Cienkie pliki tras w `src/app/<id>` i `src/app/api/<id>`, re-eksportujące `routes/` i `page/` apki.
-3. Zmiana roli w adminie wysyła zdarzenie `user.role_changed` z `app` — reakcję (np. wiadomość na
-   Discordzie) dopisuje się w workflowie n8n „Hub events”, nie w kodzie.
+3. Zmiana roli w adminie wysyła zdarzenie `user.role_changed` z `app` i `appName` — reakcję
+   (np. wiadomość na Discordzie) dopisuje się w workflowie n8n „Hub events”, nie w kodzie.
 4. Dla czatu RAG: `RagChatConfig` (prompt, synonimy, dodatkowe wyszukiwania, limit) →
    `createRagChatRoutes` (`server/chat`) i komponenty `chat` (`ChatShell`, `ChatView`, `ChatSidebar`)
    na stronie. Kategorie bazy wiedzy w manifeście (`rag.categories`), treść przez wewnętrzne API
@@ -138,7 +140,7 @@ body `{ type, data, traceId?, occurredAt }`); n8n woła z powrotem wewnętrzne A
 
 | Zdarzenie                       | `data`                                                                                 | Workflow n8n                                                                                                                           |
 | ------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `user.role_changed`             | `id, discordId, name, email, app, role` (brak dostępu = `GUEST`)                       | **Hub events** → wiadomość na Discordzie                                                                                               |
+| `user.role_changed`             | `id, discordId, name, email, app, appName, role` (brak dostępu = `GUEST`)              | **Hub events** → wiadomość na Discordzie                                                                                               |
 | `user.deleted`                  | `id, discordId, name, email, notify`                                                   | **Hub events** → przy `notify` wiadomość na Discordzie                                                                                 |
 | `rag.source_submitted`          | `app, slug, title, category, markdown, sourceUrl?, mode, chars, changes?, submittedBy` | **Hub events** odpowiada od razu → **RAG add source**: akceptacja ROOT (Discord, bot) → `PUT documents` → powiadomienie autora         |
 | `rag.document_delete_requested` | `app, slug, title, category, sourceUrl, chunks, submittedBy`                           | **Hub events** odpowiada od razu → **RAG remove document**: akceptacja ROOT (Discord, bot) → `DELETE documents` → powiadomienie autora |
@@ -166,7 +168,7 @@ wyświetlania historii, a przy starcie jest synchronizowany z listą sesji z ser
 └── src/
     ├── app/
     │   ├── page.tsx                # Logowanie albo kafelki mini-apek
-    │   ├── pending/  admin/  tutorials/
+    │   ├── pending/  admin/  tutorials/  characters-planner/
     │   ├── robots.ts               # Blokada indeksowania
     │   ├── _components/HubHeader/  # Nagłówek huba (kompozycja modułów)
     │   └── api/
@@ -175,7 +177,7 @@ wyświetlania historii, a przy starcie jest synchronizowany z listą sesji z ser
     │       ├── admin/users/[id]/apps/[app]/     # PUT roli w mini-apce
     │       ├── internal/rag/documents/          # API dla n8n (sekret), re-eksport z server/rag
     │       └── tutorials/{chat,sessions,rate-limit,sources}/  # re-eksporty z apps/tutorials/routes
-    ├── apps/                       # mini-apki: rejestr (index.ts) + tutorials/ (manifest, server, routes, page…)
+    ├── apps/                       # mini-apki: rejestr (index.ts), tutorials/ (manifest, server, routes, page…), characters-planner/
     ├── generated/prisma/           # Prisma Client (generowany przez postinstall)
     ├── modules/                    # common, hub, auth, admin, notices, chat (UI czatu RAG)
     ├── server/

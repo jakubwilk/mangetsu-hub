@@ -358,3 +358,93 @@ Doprecyzowania przy realizacji (2026-12-13):
 - Nowe testy: `server/feature.test.ts`, `server/errors.test.ts`, rejestr funkcjonalności
 - n8n: `validate_workflow` + `test_workflow` z pełnym pin data, przegląd `get_workflow_execution`
 - Smoke po wdrożeniu (Etap C) za zgodą
+
+---
+
+# Planer postaci — druga mini-apka (szkielet)
+
+> Status: w toku (2026-12-15). Oznaczenia jak wyżej: [ ] / [x] / [~]
+
+## Context
+
+Hub ma dziś jedną mini-apkę (Poradniki). Dochodzi druga, **Planer postaci**. Na razie powstaje tylko
+routing z pustą stroną; funkcje i obrazek kafelka przyjdą później. Rejestr apek załatwia resztę:
+kafelek, dostęp w proxy, kolumnę i filtr w `/admin` oraz walidację ról.
+
+Decyzje użytkownika:
+
+- id i ścieżka: `characters-planner`, `/characters-planner`
+- role: tylko `USER` („Użytkownik”); ROOT ma dostęp zawsze
+- ogłoszenie zmiany roli na Discordzie dostaje nazwę apki
+- plan dopisany na końcu `PLAN.md`
+
+## A. Apka i routing
+
+- [x] `src/apps/characters-planner/manifest.ts`: `charactersPlannerManifest` (`as const satisfies AppManifest`):
+  - nazwa „Planer postaci”, ikona `UserPen` (jest w zainstalowanym `lucide-react`)
+  - opis (propozycja): „Zaplanuj rozwój swojej postaci na forum.”
+  - `roles: [USER]`, `enabled: true`, `features: []` (brak API), bez `rag` i bez `background`
+- [x] `src/apps/characters-planner/page/CharactersPlannerPage.tsx` + `index.ts`: układ jak w
+      `TutorialsPage`, z `header: ReactNode` (bez slotów, bo nie ma akcji) i pustym `<main>`
+- [x] `src/app/characters-planner/page.tsx`: cienki plik z `<HubHeader appId="characters-planner" />`,
+      wzór: `src/app/tutorials/page.tsx`
+- [x] `src/apps/index.ts`: manifest w `APPS`, po Poradnikach
+
+Bez tras API, tabel Prisma i migracji (`app_roles.app` przyjmuje dowolne id z rejestru).
+
+## B. Kafelek bez obrazka
+
+- [x] `src/apps/types.ts`: `background` opcjonalne
+- [x] `src/modules/hub/components/AppTiles/AppTiles.tsx`: `<Image>` tylko gdy jest `background`;
+      props `apps: readonly AppManifest[]` (w unii `App` jedna z apek nie ma tego pola)
+
+Bez obrazka kafelek ma tło `bg-card` z istniejącym gradientem. Gdy obrazek przyjdzie: plik do
+`public/apps/characters-planner/bg.png`, jedna linia w manifeście, a `background` znów wymagane.
+
+## C. Nazwa apki w ogłoszeniu roli
+
+- [x] `src/server/events.ts`: `appName: string` w danych `user.role_changed`
+- [x] `src/app/api/admin/users/[id]/apps/[app]/route.ts`: `appName: getApp(app).name`
+- [x] n8n **Hub events** (`l3v9e6RStjWOd7u6`):
+  - `Map role change` składa gotowe pole `content`, a `Announce role change` tylko je wysyła
+    (dzięki temu treść widać w teście mimo przypiętego Discorda)
+  - treść: „Użytkownik <@id> dostał rangę **Użytkownik** w aplikacji **Planer postaci**”
+  - brak `appName` (stara wersja huba) → wiadomość jak dziś, więc kolejność wdrożenia jest dowolna
+- [x] Test n8n: walidacja, potem `test_workflow` z pełnym pin data: nadanie roli, odebranie (`GUEST`),
+      zdarzenie bez `appName`
+- [x] **Publikacja workflowu dopiero po osobnej zgodzie** — opublikowany 2026-12-15 (`ccb89087`) (instancja żywa; do tego czasu szkic)
+
+## D. Testy i dokumentacja
+
+- [x] `src/apps/index.test.ts`: ROOT widzi obie apki; `/characters-planner` i podścieżki trafiają do
+      nowej apki; użytkownik z rolą tylko w Poradnikach nie ma do niej dostępu; `EDITOR` w niej odrzucony
+- [x] `src/apps/disabled.test.ts`: dziś zakłada, że Poradniki to jedyna apka (`toEqual([])`); zmiana na
+      „nie zawiera `tutorials`”
+- [x] `src/app/api/admin/users/[id]/apps/[app]/route.test.ts`: `appName` w emitowanym zdarzeniu
+- [x] `README.md` i `CLAUDE.md`: krótka wzmianka o drugiej apce (opis huba, drzewo katalogów, `appName`)
+- [x] `PLAN.md`: ten plan jako sekcja „Planer postaci” na końcu, odhaczany w trakcie
+
+## Ryzyka
+
+- `App` staje się prawdziwą unią dwóch manifestów, więc `tsc` może wskazać miejsca zakładające kształt
+  Poradników (np. `app.roles.find` w `HubHeader` i `UsersTable`). Poprawki typów bez `any`.
+- Po wdrożeniu kafelek widzi tylko ROOT, dopóki nie nada komuś roli w `/admin`.
+
+## Weryfikacja
+
+- `pnpm test`, `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm format:check`, `pnpm build`
+- `pnpm dev`, bez sesji: `/characters-planner` odsyła do logowania
+- `pnpm dev`, jako ROOT (wymaga Twojego logowania przez Discord): dwa kafelki na `/`, pusta strona
+  z nagłówkiem „Planer postaci”, nowa kolumna i filtr w `/admin`. Bez zmieniania ról przy okazji, bo
+  zapis roli wysyła prawdziwe zdarzenie do n8n
+
+Na koniec proponuję podział na commity z komunikatami; commituje człowiek.
+
+Przebieg (2026-12-15):
+
+- [x] `pnpm test`, `pnpm lint`, `tsc`, `pnpm build` zielone; bez sesji `/characters-planner` → logowanie
+- [x] Typ `RagAppId` (apki z `rag` w manifeście) w `RagChatConfig` — z drugą apką w rejestrze
+      konfiguracja czatu Poradników przestała pasować do `AppId`
+- [x] n8n, pełne pin data: nadanie (#939), odebranie (#940), bez `appName` (#941) — treści zgodne z planem
+- [ ] Sprawdzenie jako ROOT: kafelki, strona, kolumna i filtr w `/admin`
+- [ ] Obrazek kafelka: `public/apps/characters-planner/bg.png` + `background` w manifeście (znów wymagane)
