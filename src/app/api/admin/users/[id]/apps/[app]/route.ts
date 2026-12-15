@@ -1,4 +1,4 @@
-import { isAppEnabled, isAppId, isValidAppRole } from 'apps'
+import { getApp, isAppEnabled, isAppId, isValidAppRole } from 'apps'
 import { NextResponse } from 'next/server'
 import { readJsonBody } from 'server/authorize'
 import { db } from 'server/db'
@@ -56,6 +56,7 @@ export const PUT = defineFeature(
             name: target.name,
             email: target.email,
             app,
+            appName: getApp(app).name,
             role: role ?? 'GUEST',
           },
         })
