@@ -34,7 +34,10 @@ export interface ErrorReport {
 
 // Everything the hub tells n8n, through one webhook — n8n switches on `type`.
 export type HubEvent =
-  | { type: 'user.role_changed'; data: UserIdentity & { app: AppId; role: string } }
+  | {
+      type: 'user.role_changed'
+      data: UserIdentity & { app: AppId; appName: string; role: string }
+    }
   | { type: 'user.deleted'; data: UserIdentity & { notify: boolean } }
   | { type: 'rag.source_submitted'; data: SourceSubmission }
   | { type: 'rag.document_delete_requested'; data: DocumentDeletion }
