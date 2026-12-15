@@ -508,3 +508,223 @@ Przebieg (2026-12-15):
       po zamknięciu pojawia się znowu, „X” po prawej, także przy 375 px
 - [ ] Znalezione przy okazji (błąd sprzed zmiany): przy otwartym modalu kliknięcie „X” toasta zamyka modal,
       a toast zostaje — Radix wyłącza kliknięcia poza oknem i traktuje je jako kliknięcie w tło
+
+---
+
+# Planer postaci: zasady rozwoju i planowanie kroków
+
+> Status: zrobione (2026-12-15). Oznaczenia jak wyżej: [ ] / [x] / [~]
+
+## Context
+
+Planer ma pokazać graczowi, ile PD kosztuje zaplanowany rozwój i jak te PD zdobyć. Gracz ma wiele
+postaci; każda zaczyna od kroku 0 (stan wyjściowy i ciąg aktywności), a kolejne kroki liczą koszt od stanu
+po poprzednim kroku. Wszystko deterministycznie, bez AI. Najpierw spisujemy zasady, potem kod.
+
+**Źródło zasad.** Baza z `.env.local` nie odpowiada (timeout), więc poradniki
+przeczytałem z lokalnego Postgresa w Dockerze, tylko do odczytu. Dzisiejsza treść ośmiu wątków z kosztami
+i limitami na forum ma identyczne hashe, czyli dane są aktualne. Wątek „Treningi” (t=141) nie jest w bazie
+wiedzy; przeczytałem go z forum.
+
+Wątki źródłowe (`https://mangetsu.jcink.net/index.php?showtopic=<nr>`): Statystyki 15, Style Walki 37,
+Profesje 38, Sklep Jujutsu 39, Waluty 41, Techniki 43, Misje i Wyzwania 44, Treningi 141. Na stałe zasady
+żyją w `rules/constants.ts` z numerem wątku przy każdej tabeli.
+
+Decyzje użytkownika: wyzwanie = 10–25 PD; v1 obejmuje statystyki, techniki, profesje i style; krok łamiący
+zasady się nie zapisze (w kroku 0 tylko ostrzeżenie); notka PD w trzech wariantach.
+
+**Zapis: localStorage przeglądarki, nie baza danych** (celowa decyzja użytkownika, 2026-12-15). Bez tabel,
+migracji i API. Skutki: plany widać tylko w tej przeglądarce, znikają po wyczyszczeniu jej danych, a osoby
+korzystające z jednej przeglądarki widzą te same postacie.
+
+## Etap 1 — Spisanie zasad (potem stop na Twoje sprawdzenie liczb)
+
+- [x] Spisać zasady z poradników. Pełna wersja jest w tymczasowym `CHARACTERS-PLANNER-REFERENCE.md`, który
+      użytkownik skasuje po zakończeniu zadania; kod i dokumentacja nie mogą się do niego odwoływać.
+      Zasady potrzebne planerowi:
+
+**Start:** 4 statystyki na E i jedna na D; 1 profesja i 1 styl walki na Nowicjuszu za darmo; o darmowych
+technikach poradniki nie wspominają, więc 0.
+
+| Poziom | Statystyka | Technika | | Ranga | Styl | Profesja |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | start | 5 | | Nowicjusz | 20 | 20 |
+| D | 15 | 10 | | Wojownik / Znawca | 30 | 30 |
+| C | 25 | 15 | | Mistrz / Specjalista | 45 | 45 |
+| B | 40 | 25 | | Arcymistrz / Mistrz | 65 | 65 |
+| A | 60 | 35 | | — / Arcymistrz | — | 95 |
+| S | 90 | 55 | | | | |
+| S+ | 135 | 75 | | | | |
+
+(PD; w statystykach, stylach i profesjach płaci się za każdy poziom po kolei, technikę kupuje się od razu
+na danym poziomie)
+
+**Ograniczenia:**
+- różnica między najwyższą a najniższą statystyką: maks. 2 poziomy
+- Opanowanie → najwyższa technika: E→D, D→C, C→B, B→A, A→S, S→S+
+- styl → technika stylu: Nowicjusz D, Wojownik B, Mistrz S, Arcymistrz S+; maks. 3 style, 1 Arcymistrz
+- profesja → technika profesji: Medyk i Egzorcysta D / B / S / S+, Tropiciel D / B / A / S+;
+  dla Kowala i Wynalazcy poradnik nie podaje limitu
+
+**Dochód PD:**
+- 3 posty fabularne w miesiącu, zależnie od ciągu: 10, 11, 12 … 20 PD (miesiąc 1–11), od 12. miesiąca 25 PD
+- trening: do 10 PD, jeden w miesiącu; wyzwanie: 10–25 PD, jedno w miesiącu
+- misje: D 20–30, C 25–40, B 35–50, A 45–70, S 65–90, S+ 85–120; eventy; zespół forum do 10 miesięcznie
+- wymiana SK V → 1 PD
+
+**Wydatki:** cztery grupy z tabeli, a poza v1 planera: przeklęte bronie (zakup, ulepszanie, techniki,
+pojemność PE, ×3 u NPC), przeklęte przedmioty i lalki (wycena indywidualna). Osobno domeny: wymagają
+treningów na 30/40/60 PD.
+
+**Sprzeczności i luki** (z przyjętą interpretacją):
+- wyzwanie „do 10 PD” w „Walutach” kontra 10–25 w „Misjach i Wyzwaniach” → 10–25
+- „Kręgi” mówią, że krąg podnosi miesięczne wynagrodzenie, a „Waluty” liczą je tylko z ciągu → „Waluty”
+- przerwa w aktywności: przyjmujemy powrót do 10 PD (poradnik mówi tylko o „nieprzerwanym ciągu”)
+- brak limitu liczby profesji → planer nie ogranicza
+- shikigami wymagają też Serca Klątwy, ale bez podanej ilości → planer liczy samo PD
+- nie wiadomo, czy PD z treningów do domeny można równocześnie wydać → poza v1
+
+## Etap 2 — `src/apps/characters-planner/rules/`
+
+Bez Reacta, localStorage i `server/*`. Zasady i liczby: etap 1 wyżej. Nic nie odwołuje się do
+tymczasowego `CHARACTERS-PLANNER-REFERENCE.md`.
+
+- [x] `types.ts`: `CharacterState` (statystyki, style, profesje, techniki), `Step`, `Character`
+      (nazwa, stan startowy, ciąg miesięcy, posiadane PD, stawki, kroki)
+  - Krok zapisuje **poziomy docelowe** („Siła → B”), nie „+1”. Po zmianie wcześniejszego kroku cel zostaje
+    ten sam, a przelicza się tylko koszt. Cel już osiągnięty kosztuje 0 i niczego nie obniża
+  - Technika: nazwa, poziom i źródło (własna, styl albo profesja). Shikigami i bariery to „własna”
+- [x] `constants.ts`: kolejność poziomów, polskie nazwy, ceny, limity i nagrody; przy każdej tabeli numer
+      wątku forum w komentarzu
+- [x] `applyStep.ts`: stan po kroku i lista zakupów z cenami (awans o kilka poziomów = suma)
+- [x] `violations.ts`: naruszenia z polskim komunikatem i wielkością przekroczenia:
+  - rozpiętość statystyk powyżej 2 poziomów
+  - technika ponad Opanowanie
+  - technika ponad poziom swojego stylu lub profesji, albo bez tego stylu lub profesji
+  - ponad 3 style, ponad 1 Arcymistrz stylu
+- [x] `planEarnings.ts`: trzy warianty. Najmniejsza liczba miesięcy, która wystarcza, potem odjęcie zbędnych
+      wyzwań, a po nich treningów. Ciąg liczy się dalej od posiadanego
+- [x] `evaluateCharacter.ts`: dla każdego kroku stan, zakupy, koszt, brakujące PD, trzy warianty, PD i ciąg
+      po kroku. Nadwyżka i ciąg z wybranego wariantu (domyślnie posty + treningi) przechodzą dalej
+  - Krok 0: naruszenia to tylko ostrzeżenia
+  - Kolejne kroki: blokuje naruszenie nowe lub większe niż krok wcześniej, reszta to ostrzeżenia.
+    Sprawdzany jest stan na końcu kroku, więc Opanowanie i technikę można kupić razem
+- [x] `index.ts`: barrel
+
+Testy (Vitest, obok plików):
+
+- koszty: E→B = 80 PD; druga profesja od zera do Znawcy = 50 PD; cel już osiągnięty = 0 PD
+- przykład z etapu 1, 85 PD od zerowego ciągu: 7 miesięcy samych postów (91); 4 miesiące i 4 treningi (86);
+  3 miesiące, 3 treningi i 3 wyzwania (93)
+- 60 PD przy ciągu 12 miesięcy: same posty 3 miesiące (75); z treningami 2 miesiące i 1 trening (60)
+- nadwyżka i ciąg przechodzą do następnego kroku; brak kosztu = 0 miesięcy
+- każde ograniczenie na granicy i tuż za nią; wyjątek z kroku 0 nie blokuje, jego pogłębienie blokuje
+
+## Jak to będzie działać
+
+**`/characters-planner`:** karty postaci (nazwa, liczba kroków, łączny koszt i czas planu), „Nowa postać”
+(modal z nazwą, potem od razu strona postaci) i usuwanie z potwierdzeniem. Bez postaci: zachęta do utworzenia
+pierwszej. Przy liście informacja, że postacie zapisują się tylko w tej przeglądarce.
+
+**`/characters-planner/[id]`:** kroki jeden pod drugim:
+
+```
+Yuji                                   cały plan: 110 PD, 5 miesięcy
+
+Krok 0 · Stan startowy                                      [Edytuj]
+  statystyki, style, profesje, techniki · ciąg 0 mies. · 0 PD
+
+Krok 1                                              [Edytuj] [Usuń]
+  Siła D → C                  25 PD
+  Opanowanie E → D            15 PD
+  Technika „Cios” (C)         15 PD
+  Walka wręcz → Wojownik      30 PD
+  Razem 85 PD · masz 0 PD · brakuje 85 PD
+  ▸ Stan po kroku
+  Jak zdobyć 85 PD:
+   ( ) Same posty           7 miesięcy po 3 posty                     91 PD
+   (•) Posty i treningi     4 miesiące po 3 posty, 4 treningi         86 PD
+   ( ) Posty, treningi      3 miesiące po 3 posty, 3 treningi,
+       i wyzwania           3 wyzwania                                93 PD
+  Po kroku zostaje 1 PD, ciąg 4 miesiące
+
+[+ Dodaj krok]
+```
+
+- **Krok 0:** nazwa, statystyki, style, profesje, techniki, ciąg miesięcy, posiadane PD oraz przyjmowane PD za
+  trening (1–10) i wyzwanie (10–25). Nowa postać ma wszystkie statystyki na E, bez stylu i profesji;
+  podpowiedź przypomina, co forum daje na start (jedna statystyka na D, jeden styl i jedna profesja na
+  Nowicjuszu). Dopóki nie ma kroków, krok 0 otwiera się od razu do edycji
+- **Edycja kroku** w karcie, nie w modalu. Listy pokazują tylko wyższe poziomy, każdy z ceną („B, +65 PD”).
+  Koszt, warianty i naruszenia liczą się na żywo
+- **„Zapisz” jest zablokowane**, gdy zmiana łamie zasady w tym lub późniejszym kroku; komunikat podaje numer
+  kroku. Tak samo usuwanie kroku. Nie blokują naruszenia, które były w planie już przed zmianą, żeby dało się
+  go naprawiać po kolei
+- **Wybór wariantu PD** zapisuje się od razu i przelicza następne kroki
+- Nieznane id → „Nie ma takiej postaci w tej przeglądarce” i powrót do listy
+
+## Etap 3 — Zapis
+
+- [x] `store/charactersStore.ts`, wzór `src/modules/notices/store/dismissedNoticesStore.ts`, klucz
+      `mangetsu:characters-planner:characters`: `create(name)`, `update(id, zmiana)`, `remove(id)`
+  - Przed każdą zmianą odczytuje aktualny zapis, a zdarzenie `storage` odświeża widok, więc dwie karty nie
+    kasują sobie nawzajem danych
+  - Stan „jeszcze nie wczytano” oddzielony od „brak postaci”
+  - Uszkodzony zapis nie wywraca strony. Gdy zapis się nie uda, `notifyError`, a formularz zostaje otwarty
+- [x] `rules/findNewBlocking.ts`: naruszenia dodane przez zmianę, z numerem kroku
+- [x] Testy obu: zapis i odczyt, zmiana z innej karty, uszkodzony i nieudany zapis; nowe i wcześniejsze
+      naruszenia, naruszenie w późniejszym kroku
+
+## Etap 4 — Interfejs
+
+- [x] `pnpm dlx shadcn@latest add radio-group` (wybór wariantu PD) + eksport w `common/components/ui/index.ts`.
+      Bez nowej zależności, bo `radix-ui` już jest
+- [x] `utils/`: polska odmiana („1 trening, 2 treningi, 5 treningów”) i opis wariantu PD, z testami
+- [x] `components/` (jeden folder na komponent, barrel):
+  - lista: `CharactersList`, `CreateCharacterModal`
+  - strona postaci: `CharacterPlanner`, `StartCard` + `StartForm`, `PlanTimeline`,
+    `StepCard` + `StepForm`
+  - wspólne: `RankSelect`, `RanksField` (style i profesje), `TechniquesField`, `NumberField`,
+    `StepCosts`, `EarningOptions`, `StateSummary`, `ViolationsAlert`, `ConfirmDeleteModal` (jeden dla postaci i kroku)
+- [x] `page/CharactersPlannerPage.tsx` z listą, nowe `page/CharacterPage.tsx` i cienkie
+      `src/app/characters-planner/[id]/page.tsx` (`await params`). Link „Wszystkie postacie”
+      jest w treści strony, nie w nagłówku
+
+## Etap 5 — Dokumentacja
+
+- [x] `README.md`, opis struktury w `CLAUDE.md`, `PLAN.md` (te szczegóły dopisane na początku, odhaczane
+      w trakcie). Potem `CHARACTERS-PLANNER-REFERENCE.md` można skasować
+
+## Ryzyka
+
+- Ceny są w kodzie. Gdy forum zmieni cennik, trzeba poprawić `constants.ts`.
+
+## Poza zakresem v1
+
+Przeklęte bronie i Serca Klątw, domeny, kręgi, licznik PE, udostępnianie planów innym.
+
+## Weryfikacja
+
+- Etap 1: ponowne porównanie każdej tabeli z dokumentami w bazie
+- `pnpm test`, `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm build`
+- W przeglądarce (od etapu 4): dwie postacie, krok 0, dwa kroki, próba złamania zasady, edycja
+  wcześniejszego kroku, odświeżenie strony, szerokość telefonu
+
+---
+
+# Planer postaci: poprawki po przeglądzie
+
+> Status: zrobione (2026-12-16). Oznaczenia jak wyżej: [ ] / [x] / [~]
+
+- [x] `store/charactersStore.ts`: rekord, którego zasady nie umieją policzyć, nadal się nie wyświetla, ale
+      `create`, `update` i `remove` zostawiają go w localStorage. Wcześniej kasował go następny zapis
+- [x] `rules/violations.ts`: osobne naruszenie rozpiętości dla każdej statystyki ponad limitem
+      (`stat-spread:<stat>`). Wcześniej przy wyjątku w kroku 0 dało się dokupić drugą taką statystykę
+- [x] `CreateCharacterModal`: podwójne kliknięcie „Utwórz” nie tworzy dwóch postaci
+- [x] `PlanTimeline`: usunięcie edytowanego kroku w innej karcie nie blokuje planu
+- [x] `pnpm test`, `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm build`
+- [x] Test w przeglądarce: lista z „Weryfikacji” planera wyżej, podwójne „Utwórz”, usunięcie edytowanego
+      kroku w drugiej karcie, szerokość telefonu
+
+Przebieg (2026-12-16): testy (375), lint, typy i build przechodzą. W przeglądarce przeszły wszystkie punkty;
+szerokość telefonu sprawdzona w ramce 390 px, bez poziomego przewijania. Dane testowe usunięte.
