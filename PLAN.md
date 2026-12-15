@@ -446,5 +446,65 @@ Przebieg (2026-12-15):
 - [x] Typ `RagAppId` (apki z `rag` w manifeście) w `RagChatConfig` — z drugą apką w rejestrze
       konfiguracja czatu Poradników przestała pasować do `AppId`
 - [x] n8n, pełne pin data: nadanie (#939), odebranie (#940), bez `appName` (#941) — treści zgodne z planem
-- [ ] Sprawdzenie jako ROOT: kafelki, strona, kolumna i filtr w `/admin`
-- [ ] Obrazek kafelka: `public/apps/characters-planner/bg.png` + `background` w manifeście (znów wymagane)
+- [~] Sprawdzenie jako ROOT: kafelki sprawdzone; strona, kolumna i filtr w `/admin` czekają
+- [x] Obrazek kafelka: `public/apps/characters-planner/bg.jpg` + `background` w manifeście (znów wymagane)
+
+---
+
+# Toasty: podwójne błędy i przycisk zamknięcia
+
+> Status: zrobione (2026-12-15). Oznaczenia jak wyżej: [ ] / [x] / [~]
+
+## Context
+
+Zgłoszenie: toasty błędów wyglądają na renderowane podwójnie, a ikona zamknięcia odstaje od shadcn.
+Oba objawy odtworzone na dev (`/?error=AccessDenied` bez sesji):
+
+- **Podwójny toast.** To dwa osobne toasty o tej samej treści, jeden pod drugim (`<Toaster>` jest jeden).
+  `AuthErrorNotice` wywołuje `notifyError` w `useEffect`, a React StrictMode na dev odpala efekt dwa razy.
+  Z kodu wynika, że na produkcji ten toast pojawia się raz. Ten sam stos powstaje jednak wszędzie, gdy
+  błąd się powtórzy w ciągu 10 s (np. drugie kliknięcie „Zapisz” albo ponowna wysyłka w czacie),
+  bo `notify*` nie nadaje toastom id.
+- **Ikona zamknięcia.** `layout.tsx` włącza `closeButton`, a domyślny wygląd z biblioteki `sonner` to kółko
+  z ramką wystające poza lewy górny róg. shadcn go nie stylizuje (w jego przykładach przycisku nie ma).
+
+Cel: jedna treść = jeden toast, a zamykanie wygląda jak „X” w naszych oknach `Dialog`.
+
+## Zmiany
+
+- [x] `src/modules/common/utils/notifications.ts`: `notifyError/Info/Warning` przekazują `{ id: message }`.
+      Sonner aktualizuje wtedy widoczny toast zamiast dokładać kopię. Różne komunikaty dalej się układają
+      w stos. Jedno miejsce naprawia wszystkie wywołania, więc `AuthErrorNotice` i reszta bez zmian
+- [x] `src/modules/common/components/ui/sonner.tsx` (plik już dziś ma nasze style błędu):
+  - `icons.close`: `XIcon` z `lucide-react`, jak w `ui/dialog.tsx`
+  - `toastOptions.classNames.closeButton`: przycisk wewnątrz toasta, po prawej, bez kółka, ramki i tła;
+    przygaszony, pełny kolor po najechaniu, widoczny fokus. Klasy z `!`, bo CSS sonnera jest poza
+    warstwami Tailwinda i inaczej wygrywa
+  - `toastOptions.closeButtonAriaLabel: 'Zamknij'` (dziś czytniki dostają angielskie „Close toast”)
+- [x] `PLAN.md`: krótka sekcja z tym planem na końcu
+
+`layout.tsx` zostaje bez zmian: przy 10 s wyświetlania przycisk zamknięcia się przydaje.
+
+## Poza zakresem
+
+- Tekst toastów używa czcionki systemowej zamiast Inter (sonner narzuca własną). To jedna klasa;
+  dorobię, jeśli chcesz.
+
+## Weryfikacja
+
+- `pnpm test`, `pnpm lint`, `pnpm exec tsc --noEmit`, `prettier --check` na zmienionych plikach
+- W przeglądarce na Twoim dev serverze:
+  - `http://toast.localhost:3000/?error=AccessDenied` (bez sesji): jeden toast, „X” po prawej, zamyka się;
+    sprawdzenie też przy dwuliniowym tekście i wąskim oknie
+  - modal „Dodaj źródło” w Poradnikach ze zbyt dużym plikiem `.md`: wybór dwa razy → jeden toast, a po
+    zamknięciu i ponownym wyborze toast pojawia się znowu. Plik jest odrzucany w przeglądarce, nic nie
+    trafia na serwer
+
+Proponowany commit: `fix(common): dedupe toasts and restyle their close button`
+
+Przebieg (2026-12-15):
+
+- [x] Testy, lint i tsc zielone; w przeglądarce: jeden toast przy StrictMode i przy powtórzonym błędzie,
+      po zamknięciu pojawia się znowu, „X” po prawej, także przy 375 px
+- [ ] Znalezione przy okazji (błąd sprzed zmiany): przy otwartym modalu kliknięcie „X” toasta zamyka modal,
+      a toast zostaje — Radix wyłącza kliknięcia poza oknem i traktuje je jako kliknięcie w tło
