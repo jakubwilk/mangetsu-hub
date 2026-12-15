@@ -8,6 +8,7 @@ export const charactersPlannerManifest = {
   name: 'Planer postaci',
   description: 'Zaplanuj rozwój swojej postaci na forum.',
   icon: UserPen,
+  background: '/apps/characters-planner/bg.jpg',
   roles: [{ id: 'USER', label: 'Użytkownik' }],
   enabled: true,
   features: [],
