@@ -1,8 +1,8 @@
-import type { AppId, AppRole } from 'apps'
+import type { AppRole, RagAppId } from 'apps'
 import type { SearchResult } from 'server/rag'
 
 // Everything app-specific about a RAG chat; the engine owns auth, limits, history and streaming.
-export interface RagChatConfig<A extends AppId = AppId> {
+export interface RagChatConfig<A extends RagAppId = RagAppId> {
   app: A
   roles: readonly AppRole<A>[]
   buildSystemPrompt: (query: string) => string
