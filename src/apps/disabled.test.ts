@@ -10,8 +10,10 @@ vi.mock('./tutorials/manifest', async (importOriginal) => {
 describe('disabled app', () => {
   it('is hidden from tiles and admin but keeps its roles', () => {
     expect(isAppEnabled('tutorials')).toBe(false)
-    expect(getEnabledApps()).toEqual([])
-    expect(getAccessibleApps({ isRoot: true, apps: {} })).toEqual([])
+    expect(getEnabledApps().map((app) => app.id)).not.toContain('tutorials')
+    expect(getAccessibleApps({ isRoot: true, apps: {} }).map((app) => app.id)).not.toContain(
+      'tutorials',
+    )
     expect(toAppRoles([{ app: 'tutorials', role: 'EDITOR' }])).toEqual({ tutorials: 'EDITOR' })
   })
 })

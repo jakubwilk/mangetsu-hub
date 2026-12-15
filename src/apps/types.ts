@@ -18,7 +18,8 @@ export interface AppManifest {
   name: string
   description: string
   icon: LucideIcon
-  background: string
+  // Tile background image; without it the tile falls back to the plain card colour.
+  background?: string
   roles: readonly { id: string; label: string }[]
   enabled: boolean
   features: readonly AppFeature[]

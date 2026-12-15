@@ -39,7 +39,7 @@ describe('features', () => {
   })
 
   it('declares the RAG chat engine features in every app with a knowledge base', () => {
-    for (const app of APPS.filter((a) => a.rag)) {
+    for (const app of APPS.filter((a) => getRagCategories(a.id).length > 0)) {
       const ids = getFeatures(app.id).map((f) => f.id)
       expect(ids).toEqual(expect.arrayContaining(RAG_CHAT_FEATURES.map((f) => f.id)))
     }
@@ -56,6 +56,8 @@ describe('getAppByPath', () => {
   it('matches the app root and nested paths', () => {
     expect(getAppByPath('/tutorials')?.id).toBe('tutorials')
     expect(getAppByPath('/tutorials/anything')?.id).toBe('tutorials')
+    expect(getAppByPath('/characters-planner')?.id).toBe('characters-planner')
+    expect(getAppByPath('/characters-planner/anything')?.id).toBe('characters-planner')
   })
 
   it('does not match paths that only share a prefix', () => {
@@ -71,6 +73,8 @@ describe('isAppId / isValidAppRole', () => {
     expect(isAppId('characters')).toBe(false)
     expect(isValidAppRole('tutorials', 'EDITOR')).toBe(true)
     expect(isValidAppRole('tutorials', 'ROOT')).toBe(false)
+    expect(isValidAppRole('characters-planner', 'USER')).toBe(true)
+    expect(isValidAppRole('characters-planner', 'EDITOR')).toBe(false)
   })
 })
 
@@ -78,11 +82,14 @@ describe('canAccessApp / getAccessibleApps', () => {
   it('grants ROOT every app regardless of app roles', () => {
     const root = { isRoot: true, apps: {} }
     expect(canAccessApp(root, 'tutorials')).toBe(true)
-    expect(getAccessibleApps(root).map((a) => a.id)).toEqual(['tutorials'])
+    expect(getAccessibleApps(root).map((a) => a.id)).toEqual(['tutorials', 'characters-planner'])
   })
 
   it('grants a regular user only apps where they hold a role', () => {
-    expect(canAccessApp({ isRoot: false, apps: { tutorials: 'USER' } }, 'tutorials')).toBe(true)
+    const user = { isRoot: false, apps: { tutorials: 'USER' } }
+    expect(canAccessApp(user, 'tutorials')).toBe(true)
+    expect(canAccessApp(user, 'characters-planner')).toBe(false)
+    expect(getAccessibleApps(user).map((a) => a.id)).toEqual(['tutorials'])
     expect(getAccessibleApps({ isRoot: false, apps: {} })).toEqual([])
   })
 })
