@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Card, CardContent, CardHeader, CardTitle } from 'common/components/ui'
+import { Button } from 'common/components/ui'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 
@@ -12,11 +12,12 @@ import {
   type Step,
 } from '../../rules'
 import { charactersStore } from '../../store'
-import { withStep } from '../../utils'
+import { describeMissingStart, withStep } from '../../utils'
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal'
 import { StartCard } from '../StartCard'
+import { StartFormModal } from '../StartFormModal'
 import { StepCard } from '../StepCard'
-import { StepForm } from '../StepForm'
+import { StepFormModal } from '../StepFormModal'
 import { ViolationsAlert } from '../ViolationsAlert'
 
 const START = 'start'
@@ -35,16 +36,19 @@ interface PlanTimelineProps {
 }
 
 const PlanTimeline = ({ character }: PlanTimelineProps) => {
-  // Id of the edited step or START; without any steps the player is still filling in step 0.
-  const [editing, setEditing] = useState<string | null>(character.steps.length === 0 ? START : null)
+  const startIncomplete = describeMissingStart(character.start) !== null
+
+  // Id of the edited step or START; a new character starts with filling in step 0.
+  const [editing, setEditing] = useState<string | null>(
+    startIncomplete && character.steps.length === 0 ? START : null,
+  )
   const [newStep, setNewStep] = useState<Step | null>(null)
   const [deletedId, setDeletedId] = useState<string | null>(null)
 
   const { id, steps, rates } = character
   const evaluation = evaluateCharacter(character)
-  // The edited step may be gone, removed in another tab.
-  const isEditing = editing === START || steps.some((step) => step.id === editing)
-  const locked = isEditing || newStep !== null
+  // Undefined also when another tab has removed the edited step, which closes the form.
+  const formStep = newStep ?? steps.find((step) => step.id === editing)
 
   const deletedIndex = steps.findIndex((step) => step.id === deletedId)
   const deleteConflicts =
@@ -84,40 +88,22 @@ const PlanTimeline = ({ character }: PlanTimelineProps) => {
     setDeletedId(null)
   }
 
-  const renderForm = (step: Step, number: number) => (
-    <Card key={step.id}>
-      <CardHeader>
-        <CardTitle>Krok {number}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <StepForm character={character} step={step} onSave={handleStepSave} onCancel={closeForms} />
-      </CardContent>
-    </Card>
-  )
-
   return (
     <div className="flex flex-col gap-4">
       <StartCard
         character={character}
         warnings={evaluation.startWarnings}
-        editing={editing === START}
-        locked={locked}
         onEdit={() => setEditing(START)}
-        onCancel={closeForms}
-        onSave={handleStartSave}
       />
 
-      {steps.map((step, index) =>
-        editing === step.id ? (
-          renderForm(step, index + 1)
-        ) : (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-4">
+        {steps.map((step, index) => (
           <StepCard
             key={step.id}
             number={index + 1}
             evaluation={evaluation.steps[index]!}
             rates={rates}
             variant={step.earningVariant}
-            locked={locked}
             onVariantChange={(earningVariant) =>
               charactersStore.update(id, (current) =>
                 withStep(current, { ...step, earningVariant }),
@@ -126,16 +112,28 @@ const PlanTimeline = ({ character }: PlanTimelineProps) => {
             onEdit={() => setEditing(step.id)}
             onDelete={() => setDeletedId(step.id)}
           />
-        ),
-      )}
-
-      {newStep && renderForm(newStep, steps.length + 1)}
-
-      {!locked && (
-        <Button variant="outline" className="w-full" onClick={() => setNewStep(createStep())}>
+        ))}
+        <Button
+          variant="outline"
+          className="row-span-4 h-auto min-h-32 rounded-xl border-dashed"
+          disabled={startIncomplete}
+          onClick={() => setNewStep(createStep())}
+        >
           <Plus />
-          Dodaj krok
+          {startIncomplete ? 'Najpierw uzupełnij krok 0' : 'Dodaj krok'}
         </Button>
+      </div>
+
+      {editing === START && (
+        <StartFormModal character={character} onSave={handleStartSave} onClose={closeForms} />
+      )}
+      {formStep && (
+        <StepFormModal
+          character={character}
+          step={formStep}
+          onSave={handleStepSave}
+          onClose={closeForms}
+        />
       )}
 
       <ConfirmDeleteModal

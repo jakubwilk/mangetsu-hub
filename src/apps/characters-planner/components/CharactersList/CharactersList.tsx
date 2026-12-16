@@ -30,7 +30,7 @@ const CharactersList = () => {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-white">Twoje postacie</h1>
@@ -47,7 +47,7 @@ const CharactersList = () => {
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {characters.map((character) => (
           <Card key={character.id} className="hover:ring-primary relative transition-shadow">
             <CardHeader>

@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Input } from 'common/components/ui'
+import { Input } from 'common/components/ui'
 import { useId, useState } from 'react'
 
 import {
@@ -10,6 +10,8 @@ import {
   evaluateCharacter,
   findNewBlocking,
   LEVELS,
+  MAX_PROFESSIONS,
+  MAX_STYLES,
   PROFESSION_LABELS,
   PROFESSION_RANK_LABELS,
   PROFESSION_RANKS,
@@ -22,8 +24,9 @@ import {
   STYLES,
   TRAINING_PD_RANGE,
 } from '../../rules'
-import { MAX_CHARACTER_NAME_LENGTH } from '../../utils'
+import { describeMissingStart, MAX_CHARACTER_NAME_LENGTH } from '../../utils'
 import { NumberField } from '../NumberField'
+import { PlanFormModal } from '../PlanFormModal'
 import { RanksField } from '../RanksField'
 import { TechniquesField } from '../TechniquesField'
 import { ViolationsAlert } from '../ViolationsAlert'
@@ -31,13 +34,13 @@ import { ViolationsAlert } from '../ViolationsAlert'
 const MAX_STREAK = 999
 const MAX_PD = 99999
 
-interface StartFormProps {
+interface StartFormModalProps {
   character: Character
   onSave: (character: Character) => void
-  onCancel: () => void
+  onClose: () => void
 }
 
-const StartForm = ({ character, onSave, onCancel }: StartFormProps) => {
+const StartFormModal = ({ character, onSave, onClose }: StartFormModalProps) => {
   const nameId = useId()
 
   const [draft, setDraft] = useState(character)
@@ -48,7 +51,9 @@ const StartForm = ({ character, onSave, onCancel }: StartFormProps) => {
   const conflicts = findNewBlocking(character, planned)
   const { startWarnings } = evaluateCharacter(planned)
   const hasUnnamedTechnique = start.techniques.some(({ name }) => name.trim() === '')
-  const canSave = draft.name.trim() !== '' && conflicts.length === 0 && !hasUnnamedTechnique
+  const missingStart = describeMissingStart(start)
+  const canSave =
+    draft.name.trim() !== '' && !missingStart && conflicts.length === 0 && !hasUnnamedTechnique
 
   const change = (next: Partial<Character>) => setDraft((current) => ({ ...current, ...next }))
   const changeStart = (next: Partial<CharacterState>) => change({ start: { ...start, ...next } })
@@ -64,12 +69,15 @@ const StartForm = ({ character, onSave, onCancel }: StartFormProps) => {
     })
 
   return (
-    <div className="flex flex-col gap-6">
-      <p className="text-muted-foreground text-sm">
-        Wpisz, co postać ma teraz. Nowa postać na forum zaczyna z jedną statystyką na D i
-        pozostałymi na E oraz z jednym stylem walki i jedną profesją na poziomie Nowicjusza.
-      </p>
-
+    <PlanFormModal
+      title="Krok 0: stan startowy"
+      description="Wpisz, co postać ma teraz. Nowa postać na forum zaczyna z jedną statystyką na D i pozostałymi na E oraz z jednym stylem walki i jedną profesją na poziomie Nowicjusza."
+      hint={missingStart ?? (hasUnnamedTechnique && 'Podaj nazwę każdej techniki.')}
+      saveLabel="Zapisz krok 0"
+      canSave={canSave}
+      onSave={handleSave}
+      onClose={onClose}
+    >
       <div className="flex flex-col gap-2 sm:max-w-sm">
         <label htmlFor={nameId} className="text-sm font-medium">
           Nazwa postaci
@@ -82,7 +90,7 @@ const StartForm = ({ character, onSave, onCancel }: StartFormProps) => {
         />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2">
         <RanksField
           legend="Statystyki"
           labels={STAT_LABELS}
@@ -100,6 +108,7 @@ const StartForm = ({ character, onSave, onCancel }: StartFormProps) => {
           value={start.styles}
           onChange={(styles) => changeStart({ styles })}
           addLabel="Dodaj styl"
+          limit={MAX_STYLES}
         />
         <RanksField
           legend="Profesje"
@@ -110,15 +119,15 @@ const StartForm = ({ character, onSave, onCancel }: StartFormProps) => {
           value={start.professions}
           onChange={(professions) => changeStart({ professions })}
           addLabel="Dodaj profesję"
+          limit={MAX_PROFESSIONS}
+        />
+        <TechniquesField
+          value={start.techniques}
+          onChange={(techniques) => changeStart({ techniques })}
         />
       </div>
-      <TechniquesField
-        value={start.techniques}
-        onChange={(techniques) => changeStart({ techniques })}
-        state={start}
-      />
 
-      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <NumberField
           label="Miesiące aktywności z rzędu"
           value={draft.streak}
@@ -154,20 +163,8 @@ const StartForm = ({ character, onSave, onCancel }: StartFormProps) => {
         messages={startWarnings.map(({ message }) => message)}
         variant="warning"
       />
-
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <p className="text-muted-foreground mr-auto text-sm">
-          {hasUnnamedTechnique && 'Podaj nazwę każdej techniki.'}
-        </p>
-        <Button variant="ghost" onClick={onCancel}>
-          Anuluj
-        </Button>
-        <Button onClick={handleSave} disabled={!canSave}>
-          Zapisz krok 0
-        </Button>
-      </div>
-    </div>
+    </PlanFormModal>
   )
 }
 
-export default StartForm
+export default StartFormModal

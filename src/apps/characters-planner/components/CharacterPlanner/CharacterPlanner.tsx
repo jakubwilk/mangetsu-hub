@@ -19,7 +19,7 @@ const CharacterPlanner = ({ id }: CharacterPlannerProps) => {
   const character = characters.find((c) => c.id === id)
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
         <Link href={charactersPlannerManifest.path}>
           <ArrowLeft />

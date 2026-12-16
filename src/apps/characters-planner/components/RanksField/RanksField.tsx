@@ -17,6 +17,8 @@ interface RanksFieldProps<Id extends string, Rank extends string> {
   upgrade?: { from: Ranks<Id, Rank>; costs: Record<Rank, number> }
   // With it, only owned or picked items are listed and the rest can be added.
   addLabel?: string
+  // How many items the character may have; nothing more can be added once it is reached.
+  limit?: number
 }
 
 const RanksField = <Id extends string, Rank extends string>({
@@ -29,9 +31,11 @@ const RanksField = <Id extends string, Rank extends string>({
   onChange,
   upgrade,
   addLabel,
+  limit,
 }: RanksFieldProps<Id, Rank>) => {
   const listed = addLabel ? ids.filter((id) => value[id] || upgrade?.from[id]) : ids
-  const addable = ids.filter((id) => !listed.includes(id))
+  const isFull = limit !== undefined && listed.length >= limit
+  const addable = isFull ? [] : ids.filter((id) => !listed.includes(id))
 
   const rankLabel = (rank: Rank) => rankLabels?.[rank] ?? rank
 
@@ -59,7 +63,10 @@ const RanksField = <Id extends string, Rank extends string>({
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-2 text-sm font-medium">{legend}</legend>
+      <legend className="mb-2 text-sm font-medium">
+        {legend}
+        {limit !== undefined && ` (${listed.length}/${limit})`}
+      </legend>
       {listed.map((id) => {
         const options = optionsFor(id)
         return (

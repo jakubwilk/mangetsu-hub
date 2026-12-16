@@ -12,6 +12,8 @@ import {
 import { ChevronRight, Pencil, Trash2 } from 'lucide-react'
 
 import type { EarningRates, EarningVariant, StepEvaluation } from '../../rules'
+import { describeMonths } from '../../utils'
+import { EarningOptions } from '../EarningOptions'
 import { StateSummary } from '../StateSummary'
 import { StepCosts } from '../StepCosts'
 import { ViolationsAlert } from '../ViolationsAlert'
@@ -21,8 +23,6 @@ interface StepCardProps {
   evaluation: StepEvaluation
   rates: EarningRates
   variant: EarningVariant
-  // Another step is being edited.
-  locked: boolean
   onVariantChange: (variant: EarningVariant) => void
   onEdit: () => void
   onDelete: () => void
@@ -33,16 +33,16 @@ const StepCard = ({
   evaluation,
   rates,
   variant,
-  locked,
   onVariantChange,
   onEdit,
   onDelete,
 }: StepCardProps) => (
-  <Card>
+  // Shares its four rows with the other steps in the grid, so the same sections line up.
+  <Card className="row-span-4 grid grid-rows-subgrid">
     <CardHeader>
       <CardTitle>Krok {number}</CardTitle>
       <CardAction className="flex gap-1">
-        <Button variant="ghost" size="sm" onClick={onEdit} disabled={locked}>
+        <Button variant="ghost" size="sm" onClick={onEdit}>
           <Pencil />
           Edytuj
         </Button>
@@ -51,7 +51,6 @@ const StepCard = ({
           size="icon-sm"
           aria-label={`Usuń krok ${number}`}
           onClick={onDelete}
-          disabled={locked}
         >
           <Trash2 />
         </Button>
@@ -67,12 +66,24 @@ const StepCard = ({
         messages={evaluation.warnings.map(({ message }) => message)}
         variant="warning"
       />
-      <StepCosts
-        evaluation={evaluation}
-        rates={rates}
-        variant={variant}
-        onVariantChange={onVariantChange}
-      />
+      <StepCosts evaluation={evaluation} variant={variant} />
+    </CardContent>
+    {/* Stays in place when empty, because it holds its row. */}
+    <CardContent>
+      {evaluation.missingPd > 0 && (
+        <EarningOptions
+          missingPd={evaluation.missingPd}
+          earnings={evaluation.earnings}
+          rates={rates}
+          value={variant}
+          onChange={onVariantChange}
+        />
+      )}
+    </CardContent>
+    <CardContent className="flex flex-col gap-4">
+      <p className="text-sm">
+        Po kroku: {evaluation.pdAfter} PD, ciąg aktywności {describeMonths(evaluation.streakAfter)}.
+      </p>
       <Collapsible>
         <CollapsibleTrigger asChild>
           <Button variant="ghost" size="sm" className="group -ml-2">

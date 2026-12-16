@@ -1,6 +1,5 @@
 'use client'
 
-import { Button } from 'common/components/ui'
 import { useState } from 'react'
 
 import {
@@ -8,6 +7,8 @@ import {
   evaluateCharacter,
   findNewBlocking,
   LEVELS,
+  MAX_PROFESSIONS,
+  MAX_STYLES,
   PROFESSION_COSTS,
   PROFESSION_LABELS,
   PROFESSION_RANK_LABELS,
@@ -23,20 +24,22 @@ import {
   STYLE_RANKS,
   STYLES,
 } from '../../rules'
-import { withStep } from '../../utils'
+import { describeMonths, withStep } from '../../utils'
+import { EarningOptions } from '../EarningOptions'
+import { PlanFormModal } from '../PlanFormModal'
 import { RanksField } from '../RanksField'
 import { StepCosts } from '../StepCosts'
 import { TechniquesField } from '../TechniquesField'
 import { ViolationsAlert } from '../ViolationsAlert'
 
-interface StepFormProps {
+interface StepFormModalProps {
   character: Character
   step: Step
   onSave: (step: Step) => void
-  onCancel: () => void
+  onClose: () => void
 }
 
-const StepForm = ({ character, step, onSave, onCancel }: StepFormProps) => {
+const StepFormModal = ({ character, step, onSave, onClose }: StepFormModalProps) => {
   const [draft, setDraft] = useState(step)
 
   const planned = withStep(character, draft)
@@ -49,6 +52,11 @@ const StepForm = ({ character, step, onSave, onCancel }: StepFormProps) => {
   const hasUnnamedTechnique = draft.techniques.some(({ name }) => name.trim() === '')
   const canSave = evaluation.cost > 0 && conflicts.length === 0 && !hasUnnamedTechnique
 
+  const hint =
+    evaluation.cost === 0
+      ? 'Wybierz, co postać ma rozwinąć w tym kroku.'
+      : hasUnnamedTechnique && 'Podaj nazwę każdej techniki.'
+
   const change = (next: Partial<Step>) => setDraft((current) => ({ ...current, ...next }))
 
   const handleSave = () =>
@@ -58,8 +66,15 @@ const StepForm = ({ character, step, onSave, onCancel }: StepFormProps) => {
     })
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-6 md:grid-cols-3">
+    <PlanFormModal
+      title={`Krok ${index + 1}`}
+      hint={hint}
+      saveLabel="Zapisz krok"
+      canSave={canSave}
+      onSave={handleSave}
+      onClose={onClose}
+    >
+      <div className="grid gap-6 md:grid-cols-2">
         <RanksField
           legend="Statystyki"
           labels={STAT_LABELS}
@@ -79,6 +94,7 @@ const StepForm = ({ character, step, onSave, onCancel }: StepFormProps) => {
           onChange={(styles) => change({ styles })}
           upgrade={{ from: from.styles, costs: STYLE_COSTS }}
           addLabel="Dodaj styl"
+          limit={MAX_STYLES}
         />
         <RanksField
           legend="Profesje"
@@ -90,14 +106,14 @@ const StepForm = ({ character, step, onSave, onCancel }: StepFormProps) => {
           onChange={(professions) => change({ professions })}
           upgrade={{ from: from.professions, costs: PROFESSION_COSTS }}
           addLabel="Dodaj profesję"
+          limit={MAX_PROFESSIONS}
+        />
+        <TechniquesField
+          value={draft.techniques}
+          onChange={(techniques) => change({ techniques })}
+          showCosts
         />
       </div>
-      <TechniquesField
-        value={draft.techniques}
-        onChange={(techniques) => change({ techniques })}
-        state={evaluation.state}
-        showCosts
-      />
 
       <ViolationsAlert
         title="Tej zmiany nie można zapisać"
@@ -110,28 +126,27 @@ const StepForm = ({ character, step, onSave, onCancel }: StepFormProps) => {
       />
 
       {evaluation.cost > 0 && (
-        <StepCosts
-          evaluation={evaluation}
-          rates={character.rates}
-          variant={draft.earningVariant}
-          onVariantChange={(earningVariant) => change({ earningVariant })}
-        />
+        <div className="grid items-start gap-6 md:grid-cols-2">
+          <div className="flex flex-col gap-4">
+            <StepCosts evaluation={evaluation} variant={draft.earningVariant} />
+            <p className="text-sm">
+              Po kroku: {evaluation.pdAfter} PD, ciąg aktywności{' '}
+              {describeMonths(evaluation.streakAfter)}.
+            </p>
+          </div>
+          {evaluation.missingPd > 0 && (
+            <EarningOptions
+              missingPd={evaluation.missingPd}
+              earnings={evaluation.earnings}
+              rates={character.rates}
+              value={draft.earningVariant}
+              onChange={(earningVariant) => change({ earningVariant })}
+            />
+          )}
+        </div>
       )}
-
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <p className="text-muted-foreground mr-auto text-sm">
-          {evaluation.cost === 0 && 'Wybierz, co postać ma rozwinąć w tym kroku.'}
-          {hasUnnamedTechnique && 'Podaj nazwę każdej techniki.'}
-        </p>
-        <Button variant="ghost" onClick={onCancel}>
-          Anuluj
-        </Button>
-        <Button onClick={handleSave} disabled={!canSave}>
-          Zapisz krok
-        </Button>
-      </div>
-    </div>
+    </PlanFormModal>
   )
 }
 
-export default StepForm
+export default StepFormModal
