@@ -1,4 +1,5 @@
 // Manifests only — never an app's barrel: the proxy imports this registry and must not pull in components.
+import { charactersPlannerManifest } from './characters-planner/manifest'
 import { HUB_FEATURES } from './features'
 import { tutorialsManifest } from './tutorials/manifest'
 import type { AppFeature, AppManifest, RagCategory } from './types'
@@ -6,7 +7,10 @@ import type { AppFeature, AppManifest, RagCategory } from './types'
 export { HUB_FEATURES, RAG_CHAT_FEATURES, type RagChatFeatureId } from './features'
 export type { AppFeature, AppManifest, RagCategory } from './types'
 
-export const APPS = [tutorialsManifest] as const satisfies readonly AppManifest[]
+export const APPS = [
+  tutorialsManifest,
+  charactersPlannerManifest,
+] as const satisfies readonly AppManifest[]
 
 export const ROOT_LABEL = 'Administrator'
 
@@ -17,6 +21,8 @@ export const MAX_TITLE_LENGTH = 200
 
 export type App = (typeof APPS)[number]
 export type AppId = App['id']
+// Apps with a knowledge base — the only ones that can have a RAG chat.
+export type RagAppId = Extract<App, { rag: unknown }>['id']
 export type AppRole<A extends AppId> = Extract<App, { id: A }>['roles'][number]['id']
 export type AppRoles = Partial<Record<AppId, string>>
 

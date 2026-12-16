@@ -1,10 +1,10 @@
-import type { App } from 'apps'
+import type { AppManifest } from 'apps'
 import { ArrowRight } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 
 interface AppTilesProps {
-  apps: App[]
+  apps: readonly AppManifest[]
 }
 
 const AppTiles = ({ apps }: AppTilesProps) => (

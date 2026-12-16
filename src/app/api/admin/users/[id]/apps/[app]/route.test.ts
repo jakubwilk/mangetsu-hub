@@ -85,6 +85,7 @@ describe('PUT /api/admin/users/[id]/apps/[app]', () => {
         name: 'Gracz',
         email: 'g@x.pl',
         app: 'tutorials',
+        appName: 'Poradniki',
         role: 'EDITOR',
       },
     })

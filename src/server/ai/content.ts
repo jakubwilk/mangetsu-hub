@@ -1,4 +1,4 @@
-// Reasoning models (Mistral) stream `delta.content` as an array of thinking/text parts instead of
+// Some reasoning models stream `delta.content` as an array of thinking/text parts instead of
 // the plain string the openai SDK types promise — appending it as-is yields "[object Object]".
 type ContentPart = { type?: unknown; text?: unknown; thinking?: unknown }
 

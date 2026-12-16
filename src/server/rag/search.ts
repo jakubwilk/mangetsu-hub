@@ -109,7 +109,7 @@ const mergeHybrid = (fts: SearchResult[], embedding: SearchResult[], limit: numb
 
 // Caps how many characters of extra context expandHits will pull in. Without this, a broad
 // query whose top-5 hits span several documents can balloon the prompt to 30k+ tokens, which is
-// both costly (OVH bills per token) and likely to bury the relevant fragment in noise.
+// both costly (billed per token) and likely to bury the relevant fragment in noise.
 const MAX_EXPANSION_CHARS = 12000
 
 const sectionDepth = (path: string) => (path ? path.split(SECTION_SEPARATOR).length : 0)
@@ -236,7 +236,7 @@ export const searchChunks = async (
   const tsOrQuery = ftsTokens.map((t) => `${t}:*`).join(' | ')
 
   // FTS (AND), trigram, and embedding run in parallel.
-  // Embedding is capped at 8 s — OVH cold-start can be slow and FTS+context expansion
+  // Embedding is capped at 8 s — a cold start can be slow and FTS+context expansion
   // provides an acceptable fallback.
   const embeddingTimeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000))
   const [andResults, trigramResults, queryEmbedding] = await Promise.all([

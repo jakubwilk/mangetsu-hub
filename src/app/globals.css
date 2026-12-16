@@ -173,6 +173,11 @@
   html {
     scroll-behavior: smooth;
   }
+  /* Tailwind v4 leaves the default arrow on buttons. */
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
 
   /* Chromium ignores ::-webkit-scrollbar once scrollbar-color is set, so the standard props go only to Firefox. */
   @supports not selector(::-webkit-scrollbar) {
@@ -197,6 +202,12 @@
   ::-webkit-scrollbar-thumb:hover {
     background-color: var(--muted-foreground);
   }
+}
+
+/* Unlayered, so it wins over the `cursor-default` utility in the generated shadcn components. */
+[role='option'],
+[role^='menuitem'] {
+  cursor: pointer;
 }
 
 .milkdown-editor > div {

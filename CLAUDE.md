@@ -13,6 +13,30 @@ Projekt jest mały i prywatny (max ~10–15 użytkowników). Priorytet: prostota
 
 ---
 
+## Specyfikacja — `spec/`
+
+Opis działania aplikacji jest podzielony na małe pliki. **Przed zmianą przeczytaj plik, którego dotyczy, i tylko ten.
+Po zmianie zachowania zaktualizuj go w tym samym zadaniu.**
+
+| Temat                                                                        | Plik                              |
+| ---------------------------------------------------------------------------- | --------------------------------- |
+| Spis i zasady pisania specyfikacji                                           | `spec/README.md`                  |
+| Kafelki, rejestr i manifest apek, warstwy, nowa mini-apka, admin, ogłoszenia | `spec/hub.md`                     |
+| Logowanie, role, ROOT, ochrona stron i API, cookies sesji                    | `spec/access.md`                  |
+| `defineFeature`, błędy, zdarzenia, wewnętrzne API                            | `spec/api-events.md`              |
+| Dokumenty bazy wiedzy, import z forum, chunking, wyszukiwanie, `rag:eval`    | `spec/rag.md`                     |
+| Silnik czatu, strumień, modele, limity, historia rozmów, nowy czat           | `spec/chat.md`                    |
+| Poradniki                                                                    | `spec/apps/tutorials.md`          |
+| Planer postaci i zasady rozwoju z forum                                      | `spec/apps/characters-planner.md` |
+
+`spec/` i `README.md` są neutralne: bez dostawców, modeli, hostingu, adresów, domen i identyfikatorów. Szczegóły
+zaplecza opisuje tylko ten plik. Repozytorium jest publiczne, więc sekretów i adresów IP nie wpisuj nigdzie, także tutaj.
+
+`PLAN.md` zawiera wyłącznie otwarte punkty i bieżący plan. Ukończone plany zostają w historii gita, a trwałe
+decyzje przechodzą do `spec/`.
+
+---
+
 ## Zasady pracy
 
 ### Zawsze pytaj, gdy czegoś nie wiesz
@@ -112,58 +136,47 @@ Wyjątek: jeśli hook wymaga zmiennej lub elementu stanu (np. `useRef` zainicjow
   - Kolumna `search_vector` (tsvector) jako `Unsupported("tsvector")` — zapytania FTS przez `prisma.$queryRaw`
 - `postinstall` script w `package.json`: `prisma generate` — wymagane dla Coolify/Nixpacks
 
-### Historia konwersacji
-
-- Każda wiadomość zapisywana do bazy: tabela `conversations` (userId, app, sessionId, ip) + tabela `messages` (role, content, tokensUsed)
-- Rozmowa należy do użytkownika — każde zapytanie (historia, lista, usuwanie) filtruj po `userId` + `app`
-  (`src/server/conversations.ts`); sam `sessionId` z klienta nigdy nie daje dostępu
-- `session_id` — UUID generowany po stronie klienta, przechowywany w `localStorage`, wysyłany z każdym requestem
-- IP z nagłówka `X-Forwarded-For` (ustawianego przez Coolify/Nginx): `headers().get('x-forwarded-for')?.split(',')[0]`
-- `localStorage` nadal używany do wyświetlania historii w UI (szybki odczyt bez zapytania do DB)
-
 ### AI / LLM
 
-- **Dual-provider LLM** — primary: dowolny endpoint kompatybilny z OpenAI (`LLM_MAIN_AI_ENDPOINT` /
-  `LLM_MAIN_AI_API_KEY` / `LLM_MAIN_AI_MODEL`, obecnie Mistral); automatyczny fallback (obecnie
-  **OVH AI Endpoints**: `LLM_FALLBACK_AI_ENDPOINT` / `LLM_FALLBACK_AI_API_KEY` /
-  `LLM_FALLBACK_AI_MODEL`), gdy primary zawiedzie —
-  logika w `src/server/ai/fallback.ts` i `src/server/ai/endpoint.ts`
-- Thinking modelu ma osobny budżet od odpowiedzi (`max_tokens` = suma obu, przerwanie myślenia
-  w `server/chat/stream.ts`) — limity w `src/server/ai/budget.ts`. Opcjonalny `reasoning_effort`
-  dla primary: `LLM_MAIN_AI_REASONING_EFFORT` (puste = domyślne zachowanie modelu)
-- API obu providerów kompatybilne z OpenAI; używaj pakietu `openai` npm z własnym `baseURL`
-- Każdy endpoint ma **osobny URL** — trzymaj go w odpowiedniej zmiennej env, nie hardkoduj
-- Embeddingi przez osobny endpoint z własnym kluczem (`LLM_AI_EMBEDDING_ENDPOINT` /
-  `LLM_AI_EMBEDDING_API_KEY` / `LLM_AI_EMBEDDING_MODEL`, obecnie OVH AI Endpoints)
-- Token OVH ma TTL — używaj service credentials dla produkcji, nie osobistego tokenu
-- Klient: `new OpenAI({ apiKey, baseURL })` z pakietu `openai`
-- Prompt engineering: system prompt Poradników w `src/apps/tutorials/server/prompts.ts`
-- Rate limiting w tabeli `rate_limits` liczony jest per zalogowany użytkownik i mini-apka
-  (`userId` + `app`, `src/server/rateLimit.ts`), nie per IP — IP z `X-Forwarded-For` służy wyłącznie
-  do audytu w tabeli `conversations`. Rezerwuj limit **przed** płatnymi wywołaniami (LLM, embeddingi)
-- Chunking: własna implementacja, ~500–800 tokenów, overlap ~100 tokenów
-- Loguj liczbę tokenów (input/output) do tabeli `rate_limits` — OVH liczy per token
+Działanie czatu i wyszukiwania: `spec/chat.md`, `spec/rag.md`. Tu tylko dostawcy i konfiguracja:
+
+- **Model główny:** dowolny endpoint kompatybilny z OpenAI (`LLM_MAIN_AI_ENDPOINT` / `LLM_MAIN_AI_API_KEY` /
+  `LLM_MAIN_AI_MODEL`), obecnie Mistral. Opcjonalny `LLM_MAIN_AI_REASONING_EFFORT` (puste = domyślne zachowanie modelu)
+- **Model zapasowy i klasyfikator wiadomości:** `LLM_FALLBACK_AI_*`, obecnie OVH AI Endpoints
+- **Embeddingi:** osobny endpoint z własnym kluczem (`LLM_AI_EMBEDDING_*`), obecnie OVH AI Endpoints
+- Wszystkie przez pakiet `openai` z własnym `baseURL`. Każdy endpoint ma osobny URL w zmiennej env, nie hardkoduj
+- Token OVH ma TTL — na produkcji używaj service credentials, nie osobistego tokenu. OVH rozlicza per token
+- Limit rezerwuj **przed** płatnymi wywołaniami (LLM, embeddingi)
 
 ### Infrastruktura
 
-- **Coolify + Nixpacks** — deployment na OVH VPS z GitHub repo, bez Dockerfile
-- Baza danych dev i prod: PostgreSQL w Coolify (osobne serwisy)
-- Zmienne środowiskowe: `.env.local` (dev), Coolify panel (prod)
+- **Coolify + Nixpacks** — deployment na OVH VPS z GitHub repo, bez Dockerfile (`pnpm build` / `pnpm start`)
+- Baza danych dev i prod: PostgreSQL z `pgvector` w Coolify (osobne usługi); `docker-compose.yml` daje tylko lokalną
+  bazę na potrzeby dev
+- Zmienne środowiskowe: `.env.local` (dev), Coolify panel (prod); lista w `.env.example`
+- `AUTH_URL` na produkcji musi być pełnym adresem `https://mangetsu.thalverntable.app` — zależą od niego prefiksy
+  `__Host-` cookies
+- W dev `N8N_EVENTS_WEBHOOK_URL` zostaje pusty: n8n jest produkcyjny, a zatwierdzone źródło trafiłoby do bazy prod
+- Migracje i skrypty na bazie produkcyjnej odpala się lokalnie, z jej adresem w wierszu poleceń (wygrywa
+  z `.env.local`): `DATABASE_URL=<prod> pnpm db:migrate:deploy`, `DATABASE_URL=<prod> pnpm rag:dump zrzut.json`
 
 ---
 
 ## n8n — praca z automatyzacją
 
-n8n u nas to zewnętrzna automatyzacja, do której aplikacja wysyła zdarzenia jednym webhookiem
-(`emitEvent` w `src/server/events.ts`: `user.role_changed`, `user.deleted`, `rag.source_submitted`,
-`rag.document_delete_requested`, `system.error`;
-workflowy **Hub events**, **RAG add source**, **RAG forum sync**; `system.error` Hub events przekazuje
-do współdzielonego **Error workflow** z `channel: 'discord'` — analiza AI, anti-spam, kanał ROOT),
-nie główny przedmiot pracy.
-Nowa reakcja na zdarzenie = gałąź w workflowie, nie kod. W drugą stronę n8n woła
-wewnętrzne API aplikacji `/api/internal/*` (sekret `INTERNAL_API_SECRET`, `src/server/internal.ts`)
-— np. `PUT /api/internal/rag/documents` przelicza dokument bazy wiedzy. Mimo to bywa, że trzeba coś
-zbudować/zmienić bezpośrednio na instancji — wtedy obowiązują poniższe zasady.
+n8n to „zewnętrzna automatyzacja” ze `spec/api-events.md`: dostaje zdarzenia huba jednym webhookiem
+i woła wewnętrzne API. Nowa reakcja na zdarzenie = gałąź w workflowie, nie kod.
+
+| Zdarzenie                           | Workflow                                                                                                |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| wszystkie                           | **Hub events** — odbiera webhook i rozdziela po `type`                                                  |
+| `user.role_changed`, `user.deleted` | **Hub events** → wiadomość na Discordzie (usunięcie tylko przy `notify`)                                |
+| `rag.source_submitted`              | **RAG add source** — akceptacja ROOT na Discordzie → `PUT documents` → informacja dla autora            |
+| `rag.document_delete_requested`     | **RAG remove document** — akceptacja ROOT → `DELETE documents` → informacja dla autora                  |
+| `system.error`                      | współdzielony **Error workflow** z `channel: 'discord'` — analiza AI, anti-spam, kanał ROOT             |
+| cron, co noc                        | **RAG forum sync** — `PUT` z `forumUrl` dla dokumentów z forum, raport tylko przy zmianach albo błędach |
+
+Gdy trzeba coś zbudować albo zmienić bezpośrednio na instancji, obowiązują poniższe zasady.
 
 - Przy pytaniach o n8n (węzły, wyrażenia, konfiguracja, API) korzystaj z oficjalnej
   dokumentacji: https://docs.n8n.io/
@@ -239,7 +252,7 @@ archiwizacją workflowu albo zmianą credentiali potwierdź to z użytkownikiem.
 
 - Nie commituj `.env` ani `.env.local` — tylko `.env.example` z placeholderami
 - Nie hardcoduj URL-i, kluczy API ani portów w kodzie
-- Nie dodawaj Dockerfile ani docker-compose — deployment idzie przez Coolify + Nixpacks z GitHub repo, baza w Coolify
+- Nie dodawaj Dockerfile ani docker-compose do wdrożenia — deployment idzie przez Coolify + Nixpacks z GitHub repo, baza w Coolify
 
 ---
 
@@ -292,100 +305,23 @@ widać całość na raz. Commit zrobiony automatycznie ten moment przeskakuje.
 
 ## Kontekst projektu
 
-- Forum: Mangetsu (forum RP)
-- Treść RAG: źródłem prawdy jest tabela `documents` (markdown, `contentHash`, `slug`, `sourceUrl`),
-  zmieniana wyłącznie przez `ingestDocument` (`src/server/rag/ingest.ts`: normalizacja → hash →
-  chunki + embeddingi tylko przy zmianie treści). Kategorie w manifeście apki (`rag.categories`).
-  Treści nie ma w repo — lokalną bazę zasilaj zrzutem: `pnpm rag:dump` (np. z prod) → `pnpm rag:load`
-- **Hub mini-apek** pod `mangetsu.thalverntable.app`: `/` = logowanie albo kafelki, każda
-  mini-apka pod własną ścieżką (`/tutorials`, …). Rejestr: `src/apps/index.ts` (alias `apps`) złożony
-  z manifestów `src/apps/<id>/manifest.ts` (id, ścieżka, kafelek, role, `enabled`) — z niego korzystają
-  proxy, kafelki, admin i walidacja ról. `enabled: false` → apka znika z kafelków i admina, jej strony
-  i API zwracają 404, role w bazie zostają
-- Logowanie wyłącznie przez Discord OAuth (NextAuth v5, sesje w bazie) — brak logowania hasłem
-- **Role per mini-apka**: tabela `app_roles` (userId, app, role); każda mini-apka ma własny zestaw
-  ról z `USER` zawsze w zestawie. **ROOT jest globalny** (`users.isRoot`, nadawany tylko w bazie):
-  dostęp do wszystkiego, jedyny w `/admin`. Konto bez ról trafia na `/pending`
-- **Każdy Route Handler przez `defineFeature`** (`src/server/feature.ts`) z funkcjonalnością
-  z drzewa huba: `features` w manifeście apki albo `HUB_FEATURES` (`src/apps/features.ts`).
-  `access`: `{ roles }` (apka, `requireAppRole`), `'root'` (`requireRoot`) albo `'internal'`
-  (`requireInternal` — `/api/internal/*` z n8n, poza proxy, bez sesji i bez sprawdzania Origin).
-  `verifyOrigin` dla mutacji z sesją robi orchestrator — w handlerze nie powtarzaj sprawdzeń.
-  Wyjątek nieobsłużony w handlerze → raport `apka › funkcjonalność › krok` (`trace.step`) + 500
-  z kodem błędu; 5xx, które handler zwraca sam, idą przez `trace.fail`, porażka, którą
-  funkcjonalność przeżywa (webhook, fallback LLM) — `trace.report`. 4xx nie są raportowane.
-  Poza `defineFeature` jest tylko handler NextAuth. Trasy stron chronione przez `src/proxy.ts`
-- **Izolacja subdomen**: inne subdomeny i domena główna `thalverntable.app` to obce aplikacje.
-  Cookies Auth.js są host-only, a przy HTTPS mają prefiks `__Host-` (`src/server/auth.ts`) — nie
-  ustawiaj `Domain` w cookies i nie luzuj `verifyOrigin` (porównuje host co do znaku)
-- Zdarzenia dla n8n (zmiana roli w dowolnej apce, usunięcie konta, zgłoszenie źródła RAG, prośba
-  o usunięcie dokumentu, nieoczekiwany błąd `system.error`): `src/server/events.ts`. Zgłoszenie
-  źródła i edycja dokumentu są walidowane i konwertowane w kodzie (`src/server/rag/submission.ts`,
-  `edit.ts`), n8n tylko prosi ROOT o akceptację i woła `PUT`/`DELETE documents`. Zmiany ROOT nie
-  czekają na akceptację
-- Skala: max ~15 użytkowników, ruch minimalny
-- Język interfejsu: polski
-- Język kodu / komentarzy: angielski
+Hub mini-apek dla forum RP Mangetsu: `/` to logowanie albo kafelki, każda apka działa pod własną ścieżką. Skala: do
+~15 użytkowników. Język interfejsu: polski, język kodu i komentarzy: angielski. Struktura i granice warstw:
+`spec/hub.md`.
 
-## Architektura modułowa
+Reguły, które najłatwiej złamać przez przypadek (powody w `spec/`):
 
-Kod aplikacji podzielony na moduły według domeny w `src/modules/`:
-
-| Moduł     | Zawartość                                                                                    |
-| --------- | -------------------------------------------------------------------------------------------- |
-| `common`  | Powłoka huba (AppHeader, Logo), `ui/` (shadcn), `api/` (`requestJson`), utils (notify*)      |
-| `hub`     | Kafelki mini-apek (AppTiles)                                                                 |
-| `auth`    | DiscordSignInButton, SignOutButton, UserMenu, AuthErrorNotice, Server Action logowania       |
-| `admin`   | UsersTable (role per mini-apka), UserCard, UserIdentity, AppRoleSelect, DeleteUserModal, api |
-| `notices` | NoticesPopover, store (odrzucone ogłoszenia w localStorage) — ogłoszenia globalne dla huba   |
-| `chat`    | Generyczny UI czatu RAG per `appId`: ChatShell, ChatView, ChatSidebar, `getChatStore`, api   |
-
-`chat` to klocek platformy: korzystają z niego apki, nie moduły huba; sam nie importuje `server/*`.
-
-Warstwa serwerowa (`src/server/`) — bez importów po stronie klienta:
-
-| Plik / katalog             | Zawartość                                                                           |
-| -------------------------- | ----------------------------------------------------------------------------------- |
-| `server/db`                | Singleton Prisma Client                                                             |
-| `server/ai`                | Klient LLM (primary + automatyczny fallback OVH), funkcja embedText()               |
-| `server/rag`               | Chunker, hybrid search (FTS + trigram + embeddingi, RRF), ingest, normalizacja      |
-| `server/rag/sources`       | Źródła treści: wątek forum jcink (link → wersja do druku → markdown)                |
-| `server/rag/routes.ts`     | Wewnętrzne API dokumentów dla n8n (`GET`/`PUT`/`DELETE`)                            |
-| `server/rag/submission.ts` | Zgłoszenie źródła (link forum / plik `.md`) → tytuł, slug, `create`/`update`        |
-| `server/rag/edit.ts`       | Edycja zapisanego dokumentu → zgłoszenie `update` z listą `changes`                 |
-| `server/internal.ts`       | `requireInternal()` — sekret wywołań z n8n (porównanie stałoczasowe)                |
-| `server/chat`              | Silnik czatu RAG: `createRagChatRoutes(config)` → handlery czatu, sesji i limitu    |
-| `server/events.ts`         | `emitEvent()` — zdarzenia huba do jednego webhooka n8n                              |
-| `server/feature.ts`        | `defineFeature()` — wejście każdej trasy: trace id → origin → dostęp → handler      |
-| `server/errors.ts`         | `reportError()` — log + `system.error` do n8n (bez body/PII), kod błędu dla UI      |
-| `server/auth.ts`           | NextAuth (Discord, Prisma adapter, cookies `__Host-`, reguły proxy), `getSession()` |
-| `server/authorize.ts`      | `requireRoot()`, `requireAppRole()`, `readJsonBody()`, `verifyOrigin()`             |
-| `server/rateLimit.ts`      | Dzienny limit per użytkownik + mini-apka                                            |
-| `server/conversations.ts`  | Historia rozmów z kontrolą właściciela                                              |
-
-Mini-apki żyją w `src/apps/<id>/` (rejestr: `src/apps/index.ts`, alias `apps`). Poradniki
-(`src/apps/tutorials/`):
-
-| Folder                 | Zawartość                                                                                       |
-| ---------------------- | ----------------------------------------------------------------------------------------------- |
-| `manifest.ts`          | Metadane bezpieczne dla klienta i proxy (bez kodu serwerowego), funkcjonalności, kategorie      |
-| `components/` `api/` … | DocsPanel, AddSourceModal, DocumentsTable + modale edycji/usunięcia, `api/documents.ts`         |
-| `server/`              | Config czatu `tutorialsChat` (prompt, synonimy, koszty PD), dostęp (`EDITOR`)                   |
-| `routes/`              | Czat z `createRagChatRoutes`, `sourcesPost`, `document*` (EDITOR → zdarzenie, ROOT → od razu)   |
-| `page/`                | `TutorialsPage` (ChatShell z `chat`), `DocumentsPage` (`/tutorials/docs`); nagłówek z `src/app` |
-
-Nowy czat RAG = manifest (z `rag.categories` i `RAG_CHAT_FEATURES` w `features`) + `RagChatConfig`
-w `server/` + `createRagChatRoutes` w `routes/` + strona z komponentami `chat`. Jakość wyszukiwania
-przed i po zmianach: `pnpm rag:eval` (`--save` zapisuje wynik bazowy z lokalnej bazy).
-
-`server/*` wolno importować wyłącznie w `server/`, `routes/` i `page/` apki.
-
-Miejsce spotkania modułów i apek to `src/app` — w tym `src/app/_components/HubHeader` (nagłówek
-składający `auth`, `notices` i akcje mini-apki). Granice importów egzekwuje ESLint
-(`no-restricted-imports` w `eslint.config.mjs`).
-
-Aktualny plan refaktoru (mini-apki jako klocki + zaplecze w n8n): **`PLAN.md`** w root projektu,
-postęp śledzony checkboxami. Historyczne fazy 1–11 są w historii gita.
+- **Każdy Route Handler przez `defineFeature`** z funkcjonalnością z manifestu apki albo `HUB_FEATURES`. Sprawdza sesję,
+  rolę i Origin, więc nie powtarzaj tego w handlerze. Poza nim jest tylko handler NextAuth
+- 5xx zwracane samodzielnie idą przez `trace.fail`, porażka, którą funkcja przeżywa, przez `trace.report`. 4xx nie są
+  raportowane
+- **Nie ustawiaj `Domain` w cookies i nie luzuj `verifyOrigin`** — inne subdomeny `thalverntable.app` to obce aplikacje
+- **Dokumenty bazy wiedzy zmienia tylko `ingestDocument`.** Treści nie ma w repo: lokalną bazę zasilaj przez
+  `pnpm rag:dump` → `pnpm rag:load`
+- Rozmowy zawsze filtruj po `userId` + `app`; sam `sessionId` nie daje dostępu
+- **Postacie z planera są w localStorage, celowo** — nie dodawaj dla nich tabel, API ani `server/`
+- `server/*` wolno importować w apce wyłącznie z `server/`, `routes/` i `page/`
+- Przed i po zmianie wyszukiwania uruchom `pnpm rag:eval`
 
 ## Frontend — kanon
 
