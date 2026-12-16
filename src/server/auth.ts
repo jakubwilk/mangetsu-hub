@@ -10,7 +10,7 @@ import { db } from './db'
 const useSecureCookies = process.env.AUTH_URL?.startsWith('https://') ?? false
 
 // `__Host-` = Secure, Path=/, no Domain: the browser rejects any cookie with this name set by a
-// sibling subdomain or the parent domain (thalverntable.app), so they can't toss in a session.
+// sibling subdomain or the parent domain, so they can't toss in a session.
 const hostOnlyCookie = (name: string) => ({
   name: useSecureCookies ? `__Host-authjs.${name}` : `authjs.${name}`,
 })
