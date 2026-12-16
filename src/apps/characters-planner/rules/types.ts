@@ -18,15 +18,10 @@ export type ProfessionRank = (typeof PROFESSION_RANKS)[number]
 // What the player does each month: posts only, posts + trainings, or posts + trainings + challenges.
 export type EarningVariant = (typeof EARNING_VARIANTS)[number]
 
-// `own` covers everything not tied to a style or profession, including shikigami and barriers.
-export type TechniqueSource =
-  { type: 'own' } | { type: 'style'; id: Style } | { type: 'profession'; id: Profession }
-
 export interface Technique {
   id: string
   name: string
   level: Level
-  source: TechniqueSource
 }
 
 export interface CharacterState {

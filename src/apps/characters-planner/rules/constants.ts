@@ -118,6 +118,9 @@ export const MAX_STAT_SPREAD = 2
 export const MAX_STYLES = 3
 export const MAX_GRANDMASTER_STYLES = 1
 
+// The guides set no limit; a single profession is our decision from 2026-12-16.
+export const MAX_PROFESSIONS = 1
+
 // Highest technique level allowed by Opanowanie, t=15.
 export const CONTROL_TECHNIQUE_LIMITS: Record<Level, Level> = {
   E: 'D',
@@ -127,23 +130,6 @@ export const CONTROL_TECHNIQUE_LIMITS: Record<Level, Level> = {
   A: 'S',
   S: 'S+',
   'S+': 'S+',
-}
-
-// Highest level of a technique based on the style, t=37.
-export const STYLE_TECHNIQUE_LIMITS: Record<StyleRank, Level> = {
-  novice: 'D',
-  warrior: 'B',
-  master: 'S',
-  grandmaster: 'S+',
-}
-
-// Highest level of a profession's technique, t=38. The guide sets none for blacksmiths and inventors.
-export const PROFESSION_TECHNIQUE_LIMITS: Partial<
-  Record<Profession, Record<ProfessionRank, Level>>
-> = {
-  medic: { novice: 'D', adept: 'B', specialist: 'S', master: 'S+', grandmaster: 'S+' },
-  exorcist: { novice: 'D', adept: 'B', specialist: 'S', master: 'S+', grandmaster: 'S+' },
-  tracker: { novice: 'D', adept: 'B', specialist: 'A', master: 'S+', grandmaster: 'S+' },
 }
 
 // PD for 3 story posts in the nth month of an unbroken streak; the last entry repeats, t=41.

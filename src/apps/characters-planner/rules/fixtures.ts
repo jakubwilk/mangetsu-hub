@@ -29,7 +29,6 @@ export const buildTechnique = (overrides: Partial<Technique> = {}): Technique =>
   id: 'technique',
   name: 'Cios',
   level: 'D',
-  source: { type: 'own' },
   ...overrides,
 })
 

@@ -2,18 +2,13 @@ import {
   CONTROL_TECHNIQUE_LIMITS,
   LEVELS,
   MAX_GRANDMASTER_STYLES,
+  MAX_PROFESSIONS,
   MAX_STAT_SPREAD,
   MAX_STYLES,
-  PROFESSION_LABELS,
-  PROFESSION_RANK_LABELS,
-  PROFESSION_TECHNIQUE_LIMITS,
   STAT_LABELS,
   STATS,
-  STYLE_LABELS,
-  STYLE_RANK_LABELS,
-  STYLE_TECHNIQUE_LIMITS,
 } from './constants'
-import type { CharacterState, Level, Technique, TechniqueSource, Violation } from './types'
+import type { CharacterState, Level, Technique, Violation } from './types'
 
 const levelIndex = (level: Level) => LEVELS.indexOf(level)
 
@@ -43,6 +38,12 @@ const styleViolations = ({ styles }: CharacterState): Violation[] => {
   ]
 }
 
+const professionViolation = ({ professions }: CharacterState): Violation => ({
+  key: 'profession-count',
+  excess: Object.keys(professions).length - MAX_PROFESSIONS,
+  message: 'Postać może mieć tylko jedną profesję.',
+})
+
 const controlViolation = ({ stats }: CharacterState, { id, name, level }: Technique): Violation => {
   const limit = CONTROL_TECHNIQUE_LIMITS[stats.control]
   return {
@@ -52,50 +53,10 @@ const controlViolation = ({ stats }: CharacterState, { id, name, level }: Techni
   }
 }
 
-// What the style or profession behind a technique allows; no `limit` means the character lacks it.
-const describeSource = (
-  { styles, professions }: CharacterState,
-  source: Exclude<TechniqueSource, { type: 'own' }>,
-): { owner: string; rank?: string; limit?: Level } => {
-  if (source.type === 'style') {
-    const owner = `stylu „${STYLE_LABELS[source.id]}”`
-    const rank = styles[source.id]
-    return rank
-      ? { owner, rank: STYLE_RANK_LABELS[rank], limit: STYLE_TECHNIQUE_LIMITS[rank] }
-      : { owner }
-  }
-
-  const owner = `profesji „${PROFESSION_LABELS[source.id]}”`
-  const rank = professions[source.id]
-  if (!rank) return { owner }
-  const limit = PROFESSION_TECHNIQUE_LIMITS[source.id]?.[rank] ?? 'S+'
-  return { owner, rank: PROFESSION_RANK_LABELS[rank], limit }
-}
-
-const sourceViolations = (
-  state: CharacterState,
-  { id, name, level, source }: Technique,
-): Violation[] => {
-  if (source.type === 'own') return []
-
-  const { owner, rank, limit } = describeSource(state, source)
-  return [
-    {
-      key: `technique-source:${id}`,
-      excess: levelIndex(level) - (limit ? levelIndex(limit) : -1),
-      message: limit
-        ? `Technika „${name}” (${level}) przekracza poziom ${owner}: ${rank} pozwala najwyżej na ${limit}.`
-        : `Technika „${name}” wymaga ${owner}, a postać jeszcze tego nie ma.`,
-    },
-  ]
-}
-
 export const findViolations = (state: CharacterState): Violation[] =>
   [
     ...statSpreadViolations(state),
     ...styleViolations(state),
-    ...state.techniques.flatMap((technique) => [
-      controlViolation(state, technique),
-      ...sourceViolations(state, technique),
-    ]),
+    professionViolation(state),
+    ...state.techniques.map((technique) => controlViolation(state, technique)),
   ].filter(({ excess }) => excess > 0)
