@@ -36,6 +36,8 @@ poradników (hybrid search: full-text + trigram + embeddingi). Drugą jest **Pla
     posiadane PD), a każdy następny krok liczy się od stanu po poprzednim;
   - koszt kroku i trzy sposoby na zdobycie brakujących PD: same posty, z treningami albo też z wyzwaniami;
   - zmiana łamiąca zasady forum się nie zapisze, także gdy psuje późniejszy krok;
+  - na start co najmniej jeden styl walki i profesja; najwyżej 3 style, w tym jeden Arcymistrz (zasada forum),
+    i jedna profesja (nasza decyzja, poradniki nie podają limitu);
   - bez AI: ceny i limity są spisane w kodzie (`rules/constants.ts`) i trzeba je poprawić, gdy zmieni je forum;
   - postacie zapisują się tylko w przeglądarce (localStorage), nie w bazie.
 - **Ogłoszenia** (`docs/notices.json`) wspólne dla całego huba, pod ikoną dzwonka w nagłówku. Nagłówek popovera pokazuje też wersję aplikacji z `package.json`.

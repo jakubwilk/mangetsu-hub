@@ -728,3 +728,57 @@ Przeklęte bronie i Serca Klątw, domeny, kręgi, licznik PE, udostępnianie pla
 
 Przebieg (2026-12-16): testy (375), lint, typy i build przechodzą. W przeglądarce przeszły wszystkie punkty;
 szerokość telefonu sprawdzona w ramce 390 px, bez poziomego przewijania. Dane testowe usunięte.
+
+---
+
+# Planer postaci: szerokość, limity, techniki i układ kroków
+
+> Status: zrobione (2026-12-16). Oznaczenia jak wyżej: [ ] / [x] / [~]
+
+Poprawki po pierwszym użyciu planera. Decyzje użytkownika (2026-12-16): **jedna profesja** (poradniki nie podają
+limitu, więc to nasza zasada), technika bez informacji, na czym bazuje, krok 0 na pełną szerokość nad siatką
+kroków. Zastępuje to wcześniejsze „planer nie ogranicza” liczby profesji i limity technik stylów i profesji.
+
+- [x] Pełna szerokość: lista i strona postaci bez `max-w-4xl`, `p-4` jak w nagłówku
+- [x] Kursor globalnie w `src/app/globals.css`: Tailwind v4 nie ustawia go na przyciskach, a shadcn daje opcjom
+      selectów i menu `cursor-default`
+- [x] `rules/`: `MAX_PROFESSIONS = 1` i naruszenie `profession-count`; usunięte źródło techniki i jego limity.
+      Zapisane postacie działają bez migracji
+- [x] `RanksField`: licznik w legendzie („Style walki (2/3)”), a po osiągnięciu limitu „Dodaj…” znika.
+      Wcześniej w kroku 0 dało się dodać wszystkie style i profesje, z samym ostrzeżeniem
+- [x] `TechniquesField`: tylko nazwa i ranga, z nagłówkami kolumn
+- [x] Kroki obok siebie (`PlanTimeline`, `StepCard` na `grid-rows-subgrid`): „Razem”, „Jak zdobyć” i „Po kroku”
+      w jednej linii. Edytowany krok zajmuje cały rząd
+- [x] `README.md`: limity stylów i profesji
+
+Skutek: rangę techniki ogranicza tylko Opanowanie. Planer nie wykryje techniki stylu na B przy Nowicjuszu.
+
+Poza zakresem: `/admin` i `/tutorials/docs` mają dalej `md:p-8`, czyli szerszy margines niż nagłówek.
+
+Przebieg (2026-12-16): testy (367), lint, typy i build przechodzą. W przeglądarce sprawdzone przy 390, 1280
+i 1920 px: wyrównanie sekcji, limity w kroku 0 i w kolejnych, edycja środkowego kroku, postać zapisana przed
+zmianą i postać z dwiema profesjami. Dane testowe usunięte.
+
+---
+
+# Planer postaci: formularze w oknie modalnym i kafelek „Dodaj krok”
+
+> Status: zrobione (2026-12-16). Oznaczenia jak wyżej: [ ] / [x] / [~]
+
+Formularz rozwijany w siatce przesuwał kafelki, a „Dodaj krok” na pełną szerokość słabo wyglądał. Decyzje
+użytkownika (2026-12-16): w oknie modalnym otwiera się nowy krok, edycja kroku i krok 0, a „Dodaj krok” to kafelek
+w siatce po ostatnim kroku. Zastępuje to edycję na cały rząd z poprzedniej sekcji.
+
+- [x] `PlanFormModal`: wspólne okno z przewijanym środkiem i stałą wysokością (48rem, najwyżej wysokość ekranu),
+      żeby nie skakało, gdy pojawią się koszty. Kliknięcie w tło go nie zamyka, bo skasowałoby wpisane dane
+- [x] `StepForm` → `StepFormModal`, `StartForm` → `StartFormModal`, pola w dwóch kolumnach od `md`
+- [x] `PlanTimeline`: kafelek „Dodaj krok”; `StartCard` i `StepCard` bez `editing` i `locked`
+- [x] Okno kroku 0 otwiera się samo, dopóki postać nie ma kroków i brakuje jej stylu albo profesji
+- [x] Krok 0 wymaga co najmniej jednego stylu walki i profesji (`describeMissingStart`); bez nich nie da się go
+      zapisać ani dodać kolejnego kroku
+- [x] Limit 3 stylów walki i jednego Arcymistrza zostaje, zgodnie z poradnikiem „Style Walki”. Na chwilę był
+      zdjęty (2026-12-16) po odpowiedzi admina gry, ale admin nie był pewien
+
+Przebieg (2026-12-16): testy (369), lint, typy i build przechodzą. W przeglądarce sprawdzone: nowa postać, dodanie
+i edycja kroku bez przesuwania kafelków, stała wysokość okna, tło i Escape, usunięcie edytowanego kroku w innej
+karcie, szerokości 390, 1280 i 1920 px oraz niskie okno 700 px. Dane testowe usunięte.
