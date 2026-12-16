@@ -6,8 +6,8 @@ Prywatny hub aplikacji („mini-apek”) dla forum RPG Mangetsu, dostępny pod
 `mangetsu.thalverntable.app`. Jedno logowanie przez Discord daje dostęp do wszystkich mini-apek,
 do których użytkownik ma rolę. Każda mini-apka działa pod własnym URL-em. Pierwszą jest
 **Poradniki** (`/tutorials`): czat RAG odpowiadający na pytania o zasady forum na podstawie
-poradników (hybrid search: full-text + trigram + embeddingi). Drugą, na razie bez treści, jest
-**Planer postaci** (`/characters-planner`).
+poradników (hybrid search: full-text + trigram + embeddingi). Drugą jest **Planer postaci**
+(`/characters-planner`): plan rozwoju postaci krok po kroku, z kosztem w PD i sposobem ich zdobycia.
 
 ## Funkcjonalności
 
@@ -31,7 +31,13 @@ poradników (hybrid search: full-text + trigram + embeddingi). Drugą, na razie 
     kategorii i treści (dokument z forum: treść tylko z wątku, „Pobierz aktualną treść z forum”)
     oraz usuwanie. Zmiany i usunięcia EDITORA czekają na akceptację ROOT; ROOT zapisuje, dodaje
     i usuwa od razu.
-- **Planer postaci (`/characters-planner`):** w przygotowaniu — sam routing i pusta strona.
+- **Planer postaci (`/characters-planner`):**
+  - wiele postaci; krok 0 to stan startowy (statystyki, style, profesje, techniki, ciąg aktywności,
+    posiadane PD), a każdy następny krok liczy się od stanu po poprzednim;
+  - koszt kroku i trzy sposoby na zdobycie brakujących PD: same posty, z treningami albo też z wyzwaniami;
+  - zmiana łamiąca zasady forum się nie zapisze, także gdy psuje późniejszy krok;
+  - bez AI: ceny i limity są spisane w kodzie (`rules/constants.ts`) i trzeba je poprawić, gdy zmieni je forum;
+  - postacie zapisują się tylko w przeglądarce (localStorage), nie w bazie.
 - **Ogłoszenia** (`docs/notices.json`) wspólne dla całego huba, pod ikoną dzwonka w nagłówku. Nagłówek popovera pokazuje też wersję aplikacji z `package.json`.
 
 ## Stack technologiczny
@@ -177,7 +183,7 @@ wyświetlania historii, a przy starcie jest synchronizowany z listą sesji z ser
     │       ├── admin/users/[id]/apps/[app]/     # PUT roli w mini-apce
     │       ├── internal/rag/documents/          # API dla n8n (sekret), re-eksport z server/rag
     │       └── tutorials/{chat,sessions,rate-limit,sources}/  # re-eksporty z apps/tutorials/routes
-    ├── apps/                       # mini-apki: rejestr (index.ts), tutorials/ (manifest, server, routes, page…), characters-planner/
+    ├── apps/                       # mini-apki: rejestr (index.ts), tutorials/ (manifest, server, routes, page…), characters-planner/ (manifest, rules, store, components, page)
     ├── generated/prisma/           # Prisma Client (generowany przez postinstall)
     ├── modules/                    # common, hub, auth, admin, notices, chat (UI czatu RAG)
     ├── server/

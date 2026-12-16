@@ -374,8 +374,18 @@ Mini-apki żyją w `src/apps/<id>/` (rejestr: `src/apps/index.ts`, alias `apps`)
 | `routes/`              | Czat z `createRagChatRoutes`, `sourcesPost`, `document*` (EDITOR → zdarzenie, ROOT → od razu)   |
 | `page/`                | `TutorialsPage` (ChatShell z `chat`), `DocumentsPage` (`/tutorials/docs`); nagłówek z `src/app` |
 
-Planer postaci (`src/apps/characters-planner/`, rola `USER`) ma na razie tylko `manifest.ts` i pustą
-stronę w `page/`.
+Planer postaci (`src/apps/characters-planner/`, rola `USER`) działa w całości po stronie klienta, bez AI:
+
+| Folder        | Zawartość                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `rules/`      | Zasady forum (ceny, limity, dochód PD w `constants.ts`) i czyste funkcje: koszt, naruszenia, zdobycie PD |
+| `store/`      | `charactersStore` + `useCharacters` (localStorage, synchronizacja między kartami przeglądarki)           |
+| `components/` | `CharactersList`, `CharacterPlanner` (krok 0 i kolejne kroki, edycja w karcie) oraz pola formularzy      |
+| `page/`       | `CharactersPlannerPage` (lista), `CharacterPage` (`/characters-planner/[id]`); nagłówek z `src/app`      |
+
+Zapis jest blokowany, gdy zmiana dokłada naruszenie zasad w dowolnym kroku (`findNewBlocking`); krok 0 tylko ostrzega.
+**Postacie zapisują się w localStorage przeglądarki, nie w bazie — to celowe**: nie dodawaj dla nich tabel,
+API ani `server/`.
 
 Nowy czat RAG = manifest (z `rag.categories` i `RAG_CHAT_FEATURES` w `features`) + `RagChatConfig`
 w `server/` + `createRagChatRoutes` w `routes/` + strona z komponentami `chat`. Jakość wyszukiwania
