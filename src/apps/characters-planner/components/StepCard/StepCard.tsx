@@ -1,0 +1,91 @@
+import {
+  Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from 'common/components/ui'
+import { ChevronRight, Pencil, Trash2 } from 'lucide-react'
+
+import type { EarningRates, EarningVariant, StepEvaluation } from '../../rules'
+import { StateSummary } from '../StateSummary'
+import { StepCosts } from '../StepCosts'
+import { ViolationsAlert } from '../ViolationsAlert'
+
+interface StepCardProps {
+  number: number
+  evaluation: StepEvaluation
+  rates: EarningRates
+  variant: EarningVariant
+  // Another step is being edited.
+  locked: boolean
+  onVariantChange: (variant: EarningVariant) => void
+  onEdit: () => void
+  onDelete: () => void
+}
+
+const StepCard = ({
+  number,
+  evaluation,
+  rates,
+  variant,
+  locked,
+  onVariantChange,
+  onEdit,
+  onDelete,
+}: StepCardProps) => (
+  <Card>
+    <CardHeader>
+      <CardTitle>Krok {number}</CardTitle>
+      <CardAction className="flex gap-1">
+        <Button variant="ghost" size="sm" onClick={onEdit} disabled={locked}>
+          <Pencil />
+          Edytuj
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Usuń krok ${number}`}
+          onClick={onDelete}
+          disabled={locked}
+        >
+          <Trash2 />
+        </Button>
+      </CardAction>
+    </CardHeader>
+    <CardContent className="flex flex-col gap-4">
+      <ViolationsAlert
+        title="Krok łamie zasady forum"
+        messages={evaluation.blocking.map(({ message }) => message)}
+      />
+      <ViolationsAlert
+        title="Wyjątek od zasad z wcześniejszych kroków"
+        messages={evaluation.warnings.map(({ message }) => message)}
+        variant="warning"
+      />
+      <StepCosts
+        evaluation={evaluation}
+        rates={rates}
+        variant={variant}
+        onVariantChange={onVariantChange}
+      />
+      <Collapsible>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" size="sm" className="group -ml-2">
+            <ChevronRight className="transition-transform group-data-[state=open]:rotate-90" />
+            Postać po tym kroku
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="pt-3">
+          <StateSummary state={evaluation.state} />
+        </CollapsibleContent>
+      </Collapsible>
+    </CardContent>
+  </Card>
+)
+
+export default StepCard
