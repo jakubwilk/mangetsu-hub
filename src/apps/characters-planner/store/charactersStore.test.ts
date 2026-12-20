@@ -1,7 +1,7 @@
 import { notifyError } from 'common/utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { Character } from '../rules'
+import { type Character, EMPTY_HEARTS } from '../rules'
 import { charactersStore } from './charactersStore'
 
 vi.mock('common/utils', () => ({ notifyError: vi.fn() }))
@@ -78,6 +78,22 @@ describe('charactersStore', () => {
       expect(charactersStore.getSnapshot()).toEqual({ loaded: true, characters: [] })
     },
   )
+
+  it('shows a save from before Serca Klątw and fills them in on its next write', () => {
+    charactersStore.create('Yuji')
+    const old: Partial<Character> = { ...stored()[0]! }
+    delete old.hearts
+    delete old.challengesDone
+    storage.set(KEY, JSON.stringify([old]))
+    charactersStore.init()
+
+    expect(charactersStore.getSnapshot().characters).toEqual([
+      expect.objectContaining({ name: 'Yuji', challengesDone: 0, hearts: EMPTY_HEARTS }),
+    ])
+
+    charactersStore.update(old.id!, (c) => ({ ...c, streak: 2 }))
+    expect(stored()[0]).toMatchObject({ streak: 2, challengesDone: 0, hearts: EMPTY_HEARTS })
+  })
 
   it('keeps unusable records when others are created, updated and removed', () => {
     const unusable = { id: 'old', name: 'Stary format' }
