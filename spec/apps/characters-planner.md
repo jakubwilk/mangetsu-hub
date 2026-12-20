@@ -18,13 +18,18 @@ w tej przeglądarce i znika razem z jej danymi.
 
 ### Kroki
 
-- **Krok 0** to stan startowy: nazwa, statystyki, style walki, profesja, techniki, ciąg aktywnych miesięcy, posiadane PD
-  oraz przyjmowane PD za trening i wyzwanie.
+- **Krok 0** to stan startowy: nazwa, statystyki, style walki, profesja, techniki, ciąg aktywnych miesięcy, posiadane PD,
+  przyjmowane PD za trening i wyzwanie, liczba ukończonych wyzwań oraz posiadane Serca Klątw w każdym kręgu.
 - **Krok 0 wymaga co najmniej jednego stylu walki i profesji.** Bez nich nie da się go zapisać ani dodać kolejnego
   kroku. Dopóki postać nie ma kroków i czegoś brakuje, jego okno otwiera się samo.
 - **Kolejny krok zapisuje poziomy docelowe** („Siła → B”), nie przyrosty. Po zmianie wcześniejszego kroku cel zostaje,
   a przelicza się cena. Cel już osiągnięty kosztuje 0.
+- **Techniki przechodzą do kolejnych kroków.** Formularz kroku pokazuje techniki posiadane przed nim (poza tymi na S+)
+  i pozwala podnieść ich poziom. Nazwę zmienia się w kroku, w którym technikę kupiono. Podniesienie też jest celem:
+  gdy wcześniejszy krok już go osiągnął, kosztuje 0, a gdy technika zniknęła z planu, staje się zwykłym zakupem.
 - Wybrany sposób zdobycia PD zapisuje się od razu i przelicza następne kroki.
+- **Zrealizowany:** checkbox w rogu karty kroku zaznacza krok jako rozegrany. Tylko wyróżnia kartę, niczego nie blokuje
+  i nie zmienia wyliczeń.
 
 ### Co blokuje zapis
 
@@ -50,8 +55,8 @@ pozwala dodać czwartego stylu ani drugiej profesji, również w kroku 0.
 
 ### Poza zakresem
 
-Przeklęte bronie i Serca Klątw, domeny, kręgi, pojemność energii i udostępnianie planów. Zasady dla części z nich są
-spisane niżej na przyszłość.
+Przeklęte bronie, wydatki Serc Klątw i ich wymiana, domeny, kręgi, pojemność energii i udostępnianie planów. Zasady
+dla części z nich są spisane niżej na przyszłość.
 
 ---
 
@@ -102,7 +107,8 @@ Przykład: awans z E na B to D + C + B = 15 + 25 + 40 = **80 PD**.
 
 #### Techniki
 
-Technikę kupuje się od razu na wybranym poziomie, bez wykupywania niższych.
+Technikę kupuje się od razu na wybranym poziomie, bez wykupywania niższych. Podniesienie posiadanej techniki planer
+wycenia na pełną cenę nowego poziomu (C → B = 25 PD).
 
 | Poziom | Koszt |
 | ------ | ----- |
@@ -116,7 +122,8 @@ Technikę kupuje się od razu na wybranym poziomie, bez wykupywania niższych.
 
 - Ceny są takie same dla technik własnych, stylów walki, profesji, shikigami i barier.
 - Shikigami i inne chowańce wymagają dodatkowo Serca Klątwy (SK), ale poradniki nie podają którego.
-- Technik się nie ulepsza. Zamiast tego działa
+- Poradniki mówią, że technik się nie ulepsza (planer i tak pozwala, patrz
+  [Sprzeczności i luki](#sprzeczności-i-luki)). Zamiast tego działa
   [gradacja](https://mangetsu.jcink.net/index.php?showtopic=43): przy tworzeniu techniki np. poziomu A gracz
   może dostać zgodę na używanie jej słabszych wersji, np. C i D.
 
@@ -297,10 +304,14 @@ treningowe się nie liczą.**
 
 Misji i eventów planer nie wlicza, bo zależą od ogłoszeń i Mistrza Gry.
 
-### Serca Klątw (SK), poza planerem
+### Serca Klątw (SK)
 
 Druga waluta, potrzebna do przeklętych broni, przedmiotów i ciał oraz shikigami. Najniższy krąg to VII,
 najwyższy I. Źródło: [Waluty](https://mangetsu.jcink.net/index.php?showtopic=41).
+
+Planer liczy tylko bilans: serca z kroku 0 plus te z treningów i wyzwań planowanych w kolejnych krokach. Wydatków nie
+liczy, bo stałe ceny w SK mają tylko zdolności przeklętej broni (tabela wyżej), a przedmioty, lalki i shikigami ceny
+nie mają.
 
 | Misja | Nagroda |
 | ----- | ------- |
@@ -318,7 +329,8 @@ najwyższy I. Źródło: [Waluty](https://mangetsu.jcink.net/index.php?showtopic
 | 21–30                  | SK V    |
 | 31 i dalej             | SK IV   |
 
-**Trening** oceniony na co najmniej 6 PD daje dodatkowo SK VII.
+**Trening** oceniony na co najmniej 6 PD daje dodatkowo SK VII. Planer daje je za każdy planowany trening, gdy
+przyjęte PD za trening wynoszą co najmniej 6. Numer wyzwania liczy od ukończonych wyzwań z kroku 0.
 
 Wymiana działa w obie strony:
 
@@ -340,7 +352,7 @@ Wymiana działa w obie strony:
    a po nich zbędne treningi.
 5. Domyślnie przyjmuje 10 PD za trening (maksimum) i 10 PD za wyzwanie (pewne minimum). Gracz może zmienić
    obie wartości.
-6. Nadwyżka PD i wydłużony ciąg aktywności przechodzą do następnego kroku.
+6. Nadwyżka PD, wydłużony ciąg aktywności, zdobyte Serca Klątw i liczba wyzwań przechodzą do następnego kroku.
 
 **Przykład.** Postać bez ciągu i bez PD chce podnieść Siłę z D na C (25), Opanowanie z E na D (15), kupić
 technikę poziomu C (15) i awansować styl z Nowicjusza na Wojownika (30). Razem **85 PD**.
@@ -353,13 +365,15 @@ technikę poziomu C (15) i awansować styl z Nowicjusza na Wojownika (30). Razem
 
 ### Sprzeczności i luki
 
-| Temat                           | Co mówią poradniki                                                                                      | Co przyjmuje planer                                  |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Nagroda za wyzwanie             | „Waluty”: do 10 PD. „Misje i Wyzwania”: 10/12/15 PD bazowo i do 10 PD uznaniowo                         | 10–25 PD (decyzja z 2026-12-15)                      |
-| Krąg a miesięczne wynagrodzenie | „Kręgi Czarowników”: wyższy krąg zwiększa wynagrodzenie. „Waluty”: zależy ono tylko od ciągu aktywności | tabela z „Walut”                                     |
-| Przerwa w aktywności            | Mowa tylko o „nieprzerwanym ciągu”, bez opisu skutków przerwy                                           | po przerwie ciąg zaczyna się od nowa, czyli od 10 PD |
-| Darmowe techniki na start       | Brak informacji                                                                                         | brak darmowych technik                               |
-| Liczba profesji                 | Brak limitu; cena Nowicjusza sugeruje, że można mieć więcej niż jedną                                   | jedna profesja (decyzja z 2026-12-16)                |
-| Techniki Kowala i Wynalazcy     | Brak limitu poziomu zależnego od rangi profesji                                                         | ogranicza tylko Opanowanie                           |
-| Serca Klątw za shikigami        | „Waluty” mówią, że są wymagane, ale żaden cennik nie podaje kręgu ani liczby                            | technika shikigami kosztuje tylko PD                 |
-| Treningi do domeny              | Nie wiadomo, czy zdobyte na nich PD można jednocześnie wydać na rozwój                                  | domeny poza planerem                                 |
+| Temat                           | Co mówią poradniki                                                                                      | Co przyjmuje planer                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Nagroda za wyzwanie             | „Waluty”: do 10 PD. „Misje i Wyzwania”: 10/12/15 PD bazowo i do 10 PD uznaniowo                         | 10–25 PD (decyzja z 2026-12-15)                           |
+| Krąg a miesięczne wynagrodzenie | „Kręgi Czarowników”: wyższy krąg zwiększa wynagrodzenie. „Waluty”: zależy ono tylko od ciągu aktywności | tabela z „Walut”                                          |
+| Przerwa w aktywności            | Mowa tylko o „nieprzerwanym ciągu”, bez opisu skutków przerwy                                           | po przerwie ciąg zaczyna się od nowa, czyli od 10 PD      |
+| Darmowe techniki na start       | Brak informacji                                                                                         | brak darmowych technik                                    |
+| Liczba profesji                 | Brak limitu; cena Nowicjusza sugeruje, że można mieć więcej niż jedną                                   | jedna profesja (decyzja z 2026-12-16)                     |
+| Techniki Kowala i Wynalazcy     | Brak limitu poziomu zależnego od rangi profesji                                                         | ogranicza tylko Opanowanie                                |
+| Serca Klątw za shikigami        | „Waluty” mówią, że są wymagane, ale żaden cennik nie podaje kręgu ani liczby                            | technika shikigami kosztuje tylko PD                      |
+| Podnoszenie technik             | Technik się nie ulepsza, kupuje się je od razu na danym poziomie                                        | podniesienie za pełną cenę poziomu (decyzja z 2026-12-20) |
+| Wydatki Serc Klątw              | Cennik tylko dla zdolności przeklętej broni; przedmioty, ciała i summony bez ceny („w budowie”)         | planer liczy tylko zdobyte SK, bez wydatków               |
+| Treningi do domeny              | Nie wiadomo, czy zdobyte na nich PD można jednocześnie wydać na rozwój                                  | domeny poza planerem                                      |
