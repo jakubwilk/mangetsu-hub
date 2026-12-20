@@ -31,9 +31,11 @@ export const listPurchases = (purchases: Purchases): PurchaseRow[] => [
   ...purchases.stats.map((u) => upgradeRow(u, STAT_LABELS)),
   ...purchases.styles.map((u) => upgradeRow(u, STYLE_LABELS, STYLE_RANK_LABELS)),
   ...purchases.professions.map((u) => upgradeRow(u, PROFESSION_LABELS, PROFESSION_RANK_LABELS)),
-  ...purchases.techniques.map(({ technique, cost }) => ({
+  ...purchases.techniques.map(({ technique, from, cost }) => ({
     key: technique.id,
-    label: `Technika „${technique.name}” (${technique.level})`,
+    label: from
+      ? `Technika „${technique.name}”: ${from} → ${technique.level}`
+      : `Technika „${technique.name}” (${technique.level})`,
     cost,
   })),
 ]
