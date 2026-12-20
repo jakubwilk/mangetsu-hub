@@ -7,7 +7,7 @@ import {
   STYLE_RANKS,
   TECHNIQUE_COSTS,
 } from './constants'
-import type { CharacterState, Purchases, Step, Upgrade } from './types'
+import type { CharacterState, Purchases, Step, Technique, Upgrade } from './types'
 import { upgradeCost } from './upgradeCost'
 
 const applyUpgrades = <Id extends string, Rank extends string>(
@@ -35,6 +35,31 @@ const applyUpgrades = <Id extends string, Rank extends string>(
   return { next, upgrades }
 }
 
+// A technique is never upgraded rank by rank: raising it costs the full price of the new level.
+const applyTechniques = (owned: Technique[], targets: Technique[]) => {
+  const next = [...owned]
+  const purchases: Purchases['techniques'] = []
+
+  for (const target of targets) {
+    const index = next.findIndex(({ id }) => id === target.id)
+    const current = next[index]
+
+    if (!current) {
+      next.push(target)
+      purchases.push({ technique: target, cost: TECHNIQUE_COSTS[target.level] })
+      continue
+    }
+    // Already reached, e.g. after an earlier step was edited.
+    if (LEVELS.indexOf(target.level) <= LEVELS.indexOf(current.level)) continue
+
+    const technique = { ...current, level: target.level }
+    next[index] = technique
+    purchases.push({ technique, from: current.level, cost: TECHNIQUE_COSTS[target.level] })
+  }
+
+  return { next, purchases }
+}
+
 export const applyStep = (
   state: CharacterState,
   step: Step,
@@ -47,15 +72,13 @@ export const applyStep = (
     PROFESSION_RANKS,
     PROFESSION_COSTS,
   )
+  const techniques = applyTechniques(state.techniques, step.techniques)
 
   const purchases: Purchases = {
     stats: stats.upgrades,
     styles: styles.upgrades,
     professions: professions.upgrades,
-    techniques: step.techniques.map((technique) => ({
-      technique,
-      cost: TECHNIQUE_COSTS[technique.level],
-    })),
+    techniques: techniques.purchases,
   }
 
   return {
@@ -63,7 +86,7 @@ export const applyStep = (
       stats: { ...state.stats, ...stats.next },
       styles: styles.next,
       professions: professions.next,
-      techniques: [...state.techniques, ...step.techniques],
+      techniques: techniques.next,
     },
     purchases,
     cost: Object.values(purchases)

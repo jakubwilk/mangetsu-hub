@@ -1,4 +1,4 @@
-import { DEFAULT_EARNING_VARIANT, DEFAULT_RATES } from './constants'
+import { DEFAULT_EARNING_VARIANT, DEFAULT_RATES, EMPTY_HEARTS } from './constants'
 import type { Character, CharacterState, Step, Technique } from './types'
 
 // Test builders: a fresh forum character with Siła as the free D, a tracker fighting unarmed.
@@ -38,6 +38,8 @@ export const buildCharacter = (overrides: Partial<Character> = {}): Character =>
   start: buildState(),
   streak: 0,
   pd: 0,
+  hearts: EMPTY_HEARTS,
+  challengesDone: 0,
   rates: DEFAULT_RATES,
   steps: [],
   ...overrides,

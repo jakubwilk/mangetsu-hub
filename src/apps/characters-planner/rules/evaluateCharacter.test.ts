@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { EMPTY_HEARTS } from './constants'
 import { evaluateCharacter } from './evaluateCharacter'
 import { buildCharacter, buildState, buildStep, buildTechnique } from './fixtures'
 
@@ -28,6 +29,44 @@ describe('evaluateCharacter', () => {
     expect(steps[0]).toMatchObject({ pdAfter: 1, streakAfter: 4 })
     // D → C costs 25, the 5th month pays 14 + 10 and 1 PD was left.
     expect(steps[1]).toMatchObject({ cost: 25, missingPd: 24, pdAfter: 0, streakAfter: 5 })
+  })
+
+  it('adds hearts from the planned trainings and challenges, counting challenges across steps', () => {
+    const challenging = { ...exampleStep, earningVariant: 'challenges' as const }
+    const next = buildStep({
+      id: 'next',
+      stats: { control: 'C', speed: 'D' },
+      earningVariant: 'challenges',
+    })
+
+    const { steps } = evaluateCharacter(
+      buildCharacter({
+        hearts: { ...EMPTY_HEARTS, I: 1 },
+        challengesDone: 8,
+        steps: [challenging, next],
+      }),
+    )
+
+    // 3 months: 3 trainings and 3 challenges, the 9th to 11th.
+    expect(steps[0]).toMatchObject({
+      heartsEarned: { ...EMPTY_HEARTS, VII: 5, VI: 1 },
+      heartsAfter: { ...EMPTY_HEARTS, VII: 5, VI: 1, I: 1 },
+    })
+    // 1 month: 1 training and 1 challenge, the 12th.
+    expect(steps[1]).toMatchObject({
+      heartsEarned: { ...EMPTY_HEARTS, VII: 1, VI: 1 },
+      heartsAfter: { ...EMPTY_HEARTS, VII: 6, VI: 2, I: 1 },
+    })
+  })
+
+  it('blocks raising a technique beyond what Opanowanie allows', () => {
+    const technique = buildTechnique({ level: 'D' })
+    const character = buildCharacter({
+      start: buildState({ techniques: [technique] }),
+      steps: [buildStep({ techniques: [{ ...technique, level: 'C' }] })],
+    })
+
+    expect(blockingKeys(character)).toEqual([['technique-control:technique']])
   })
 
   it('follows the variant picked for the step', () => {

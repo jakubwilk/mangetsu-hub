@@ -3,6 +3,8 @@
 import type {
   EarningRates,
   EarningVariant,
+  HeartCircle,
+  Hearts,
   Level,
   Profession,
   ProfessionRank,
@@ -140,3 +142,16 @@ export const TRAINING_PD_RANGE = { min: 1, max: 10 } as const
 export const CHALLENGE_PD_RANGE = { min: 10, max: 25 } as const
 
 export const DEFAULT_RATES: EarningRates = { training: 10, challenge: 10 }
+
+// Serca Klątw (SK), t=41. Circles go from the weakest VII to the strongest I.
+export const HEART_CIRCLES = ['VII', 'VI', 'V', 'IV', 'III', 'II', 'I'] as const
+
+export const EMPTY_HEARTS: Hearts = { VII: 0, VI: 0, V: 0, IV: 0, III: 0, II: 0, I: 0 }
+
+// A training rated at least this many PD also gives one SK VII.
+export const TRAINING_HEART_MIN_PD = 6
+export const TRAINING_HEART: HeartCircle = 'VII'
+
+// The nth challenge of a character pays one heart: 1–10 SK VII, 11–20 SK VI, …, 31 and on SK IV.
+export const CHALLENGES_PER_HEART_TIER = 10
+export const CHALLENGE_HEARTS = ['VII', 'VI', 'V', 'IV'] as const satisfies readonly HeartCircle[]
