@@ -1,6 +1,6 @@
 import { notifyError } from 'common/utils'
 
-import { type Character, DEFAULT_RATES, evaluateCharacter } from '../rules'
+import { type Character, DEFAULT_RATES, EMPTY_HEARTS, evaluateCharacter } from '../rules'
 
 // Characters live only in this browser, by design — there is no table or API behind them.
 const CHARACTERS_KEY = 'mangetsu:characters-planner:characters'
@@ -16,10 +16,20 @@ const SERVER_SNAPSHOT: StoreSnapshot = { loaded: false, characters: [] }
 let snapshot = SERVER_SNAPSHOT
 const listeners = new Set<() => void>()
 
+// Fields added after the first release; older saves get them on their next write.
+type AddedField = 'hearts' | 'challengesDone'
+type StoredCharacter = Omit<Character, AddedField> & Partial<Pick<Character, AddedField>>
+
+const withDefaults = (character: StoredCharacter): Character => ({
+  hearts: EMPTY_HEARTS,
+  challengesDone: 0,
+  ...character,
+})
+
 // A record the rules can't evaluate would crash the page that shows it.
-const isUsable = (record: unknown): record is Character => {
+const isUsable = (record: unknown): record is StoredCharacter => {
   try {
-    const character = record as Character
+    const character = withDefaults(record as StoredCharacter)
     evaluateCharacter(character)
     return typeof character.id === 'string' && typeof character.name === 'string'
   } catch {
@@ -27,11 +37,11 @@ const isUsable = (record: unknown): record is Character => {
   }
 }
 
-const hasId = (record: unknown, id: string): record is Character =>
+const hasId = (record: unknown, id: string): record is StoredCharacter =>
   isUsable(record) && record.id === id
 
 const show = (records: unknown[]) => {
-  snapshot = { loaded: true, characters: records.filter(isUsable) }
+  snapshot = { loaded: true, characters: records.filter(isUsable).map(withDefaults) }
   listeners.forEach((l) => l())
 }
 
@@ -93,6 +103,8 @@ export const charactersStore = {
       },
       streak: 0,
       pd: 0,
+      hearts: EMPTY_HEARTS,
+      challengesDone: 0,
       rates: DEFAULT_RATES,
       steps: [],
     }
@@ -106,7 +118,9 @@ export const charactersStore = {
       show(records)
       return false
     }
-    return save(records.map((record) => (hasId(record, id) ? change(record) : record)))
+    return save(
+      records.map((record) => (hasId(record, id) ? change(withDefaults(record)) : record)),
+    )
   },
 
   remove: (id: string): boolean => save(readRecords().filter((record) => !hasId(record, id))),

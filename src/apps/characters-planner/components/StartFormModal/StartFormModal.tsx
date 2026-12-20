@@ -9,6 +9,7 @@ import {
   type CharacterState,
   evaluateCharacter,
   findNewBlocking,
+  HEART_CIRCLES,
   LEVELS,
   MAX_PROFESSIONS,
   MAX_STYLES,
@@ -22,6 +23,8 @@ import {
   STYLE_RANK_LABELS,
   STYLE_RANKS,
   STYLES,
+  TRAINING_HEART,
+  TRAINING_HEART_MIN_PD,
   TRAINING_PD_RANGE,
 } from '../../rules'
 import { describeMissingStart, MAX_CHARACTER_NAME_LENGTH } from '../../utils'
@@ -33,6 +36,8 @@ import { ViolationsAlert } from '../ViolationsAlert'
 
 const MAX_STREAK = 999
 const MAX_PD = 99999
+const MAX_HEARTS = 999
+const MAX_CHALLENGES = 999
 
 interface StartFormModalProps {
   character: Character
@@ -45,7 +50,7 @@ const StartFormModal = ({ character, onSave, onClose }: StartFormModalProps) => 
 
   const [draft, setDraft] = useState(character)
 
-  const { start, rates } = draft
+  const { start, rates, hearts } = draft
   // Steps stay as they are now, also when another tab changed them meanwhile.
   const planned = { ...draft, steps: character.steps }
   const conflicts = findNewBlocking(character, planned)
@@ -142,6 +147,7 @@ const StartFormModal = ({ character, onSave, onClose }: StartFormModalProps) => 
         />
         <NumberField
           label={`PD za trening (${TRAINING_PD_RANGE.min}–${TRAINING_PD_RANGE.max})`}
+          description={`Ocena, jakiej się spodziewasz. Od ${TRAINING_HEART_MIN_PD} PD trening daje też 1 × SK ${TRAINING_HEART}.`}
           value={rates.training}
           {...TRAINING_PD_RANGE}
           onChange={(training) => change({ rates: { ...rates, training } })}
@@ -152,7 +158,33 @@ const StartFormModal = ({ character, onSave, onClose }: StartFormModalProps) => 
           {...CHALLENGE_PD_RANGE}
           onChange={(challenge) => change({ rates: { ...rates, challenge } })}
         />
+        <NumberField
+          label="Ukończone wyzwania"
+          description="Ile wyzwań postać ma już za sobą. Od tego zależy Serce za kolejne: 1–10 SK VII, 11–20 SK VI, 21–30 SK V, dalej SK IV."
+          value={draft.challengesDone}
+          max={MAX_CHALLENGES}
+          onChange={(challengesDone) => change({ challengesDone })}
+        />
       </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 text-sm font-medium">Posiadane Serca Klątw</legend>
+        <p className="text-muted-foreground text-xs">
+          Kolejne kroki dodają serca z planowanych treningów i wyzwań. Misji, eventów i wydatków
+          planer nie liczy.
+        </p>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-7">
+          {HEART_CIRCLES.map((circle) => (
+            <NumberField
+              key={circle}
+              label={`SK ${circle}`}
+              value={hearts[circle]}
+              max={MAX_HEARTS}
+              onChange={(count) => change({ hearts: { ...hearts, [circle]: count } })}
+            />
+          ))}
+        </div>
+      </fieldset>
 
       <ViolationsAlert
         title="Tej zmiany nie można zapisać"

@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import {
   Button,
   Card,
@@ -5,6 +6,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Checkbox,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -12,10 +14,10 @@ import {
 import { ChevronRight, Pencil, Trash2 } from 'lucide-react'
 
 import type { EarningRates, EarningVariant, StepEvaluation } from '../../rules'
-import { describeMonths } from '../../utils'
 import { EarningOptions } from '../EarningOptions'
 import { StateSummary } from '../StateSummary'
 import { StepCosts } from '../StepCosts'
+import { StepOutcome } from '../StepOutcome'
 import { ViolationsAlert } from '../ViolationsAlert'
 
 interface StepCardProps {
@@ -23,7 +25,9 @@ interface StepCardProps {
   evaluation: StepEvaluation
   rates: EarningRates
   variant: EarningVariant
+  done: boolean
   onVariantChange: (variant: EarningVariant) => void
+  onDoneChange: (done: boolean) => void
   onEdit: () => void
   onDelete: () => void
 }
@@ -33,15 +37,21 @@ const StepCard = ({
   evaluation,
   rates,
   variant,
+  done,
   onVariantChange,
+  onDoneChange,
   onEdit,
   onDelete,
 }: StepCardProps) => (
   // Shares its four rows with the other steps in the grid, so the same sections line up.
-  <Card className="row-span-4 grid grid-rows-subgrid">
+  <Card className={cn('row-span-4 grid grid-rows-subgrid', done && 'ring-primary/70 ring-2')}>
     <CardHeader>
       <CardTitle>Krok {number}</CardTitle>
-      <CardAction className="flex gap-1">
+      <CardAction className="flex items-center gap-1">
+        <label className="text-muted-foreground mr-2 flex cursor-pointer items-center gap-2 text-sm">
+          <Checkbox checked={done} onCheckedChange={(checked) => onDoneChange(checked === true)} />
+          Zrealizowany
+        </label>
         <Button variant="ghost" size="sm" onClick={onEdit}>
           <Pencil />
           Edytuj
@@ -81,9 +91,7 @@ const StepCard = ({
       )}
     </CardContent>
     <CardContent className="flex flex-col gap-4">
-      <p className="text-sm">
-        Po kroku: {evaluation.pdAfter} PD, ciąg aktywności {describeMonths(evaluation.streakAfter)}.
-      </p>
+      <StepOutcome evaluation={evaluation} />
       <Collapsible>
         <CollapsibleTrigger asChild>
           <Button variant="ghost" size="sm" className="group -ml-2">
