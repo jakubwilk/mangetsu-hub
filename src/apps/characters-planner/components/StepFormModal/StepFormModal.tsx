@@ -24,11 +24,12 @@ import {
   STYLE_RANKS,
   STYLES,
 } from '../../rules'
-import { describeMonths, withStep } from '../../utils'
+import { withStep } from '../../utils'
 import { EarningOptions } from '../EarningOptions'
 import { PlanFormModal } from '../PlanFormModal'
 import { RanksField } from '../RanksField'
 import { StepCosts } from '../StepCosts'
+import { StepOutcome } from '../StepOutcome'
 import { TechniquesField } from '../TechniquesField'
 import { ViolationsAlert } from '../ViolationsAlert'
 
@@ -111,6 +112,7 @@ const StepFormModal = ({ character, step, onSave, onClose }: StepFormModalProps)
         <TechniquesField
           value={draft.techniques}
           onChange={(techniques) => change({ techniques })}
+          owned={from.techniques}
           showCosts
         />
       </div>
@@ -129,10 +131,7 @@ const StepFormModal = ({ character, step, onSave, onClose }: StepFormModalProps)
         <div className="grid items-start gap-6 md:grid-cols-2">
           <div className="flex flex-col gap-4">
             <StepCosts evaluation={evaluation} variant={draft.earningVariant} />
-            <p className="text-sm">
-              Po kroku: {evaluation.pdAfter} PD, ciąg aktywności{' '}
-              {describeMonths(evaluation.streakAfter)}.
-            </p>
+            <StepOutcome evaluation={evaluation} />
           </div>
           {evaluation.missingPd > 0 && (
             <EarningOptions

@@ -104,10 +104,14 @@ const PlanTimeline = ({ character }: PlanTimelineProps) => {
             evaluation={evaluation.steps[index]!}
             rates={rates}
             variant={step.earningVariant}
+            done={step.done === true}
             onVariantChange={(earningVariant) =>
               charactersStore.update(id, (current) =>
                 withStep(current, { ...step, earningVariant }),
               )
+            }
+            onDoneChange={(done) =>
+              charactersStore.update(id, (current) => withStep(current, { ...step, done }))
             }
             onEdit={() => setEditing(step.id)}
             onDelete={() => setDeletedId(step.id)}

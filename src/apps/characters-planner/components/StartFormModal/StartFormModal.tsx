@@ -9,6 +9,7 @@ import {
   type CharacterState,
   evaluateCharacter,
   findNewBlocking,
+  HEART_CIRCLES,
   LEVELS,
   MAX_PROFESSIONS,
   MAX_STYLES,
@@ -33,6 +34,8 @@ import { ViolationsAlert } from '../ViolationsAlert'
 
 const MAX_STREAK = 999
 const MAX_PD = 99999
+const MAX_HEARTS = 999
+const MAX_CHALLENGES = 999
 
 interface StartFormModalProps {
   character: Character
@@ -45,7 +48,7 @@ const StartFormModal = ({ character, onSave, onClose }: StartFormModalProps) => 
 
   const [draft, setDraft] = useState(character)
 
-  const { start, rates } = draft
+  const { start, rates, hearts } = draft
   // Steps stay as they are now, also when another tab changed them meanwhile.
   const planned = { ...draft, steps: character.steps }
   const conflicts = findNewBlocking(character, planned)
@@ -152,7 +155,28 @@ const StartFormModal = ({ character, onSave, onClose }: StartFormModalProps) => 
           {...CHALLENGE_PD_RANGE}
           onChange={(challenge) => change({ rates: { ...rates, challenge } })}
         />
+        <NumberField
+          label="Ukończone wyzwania"
+          value={draft.challengesDone}
+          max={MAX_CHALLENGES}
+          onChange={(challengesDone) => change({ challengesDone })}
+        />
       </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 text-sm font-medium">Posiadane Serca Klątw</legend>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-7">
+          {HEART_CIRCLES.map((circle) => (
+            <NumberField
+              key={circle}
+              label={`SK ${circle}`}
+              value={hearts[circle]}
+              max={MAX_HEARTS}
+              onChange={(count) => change({ hearts: { ...hearts, [circle]: count } })}
+            />
+          ))}
+        </div>
+      </fieldset>
 
       <ViolationsAlert
         title="Tej zmiany nie można zapisać"
