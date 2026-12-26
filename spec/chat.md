@@ -12,6 +12,8 @@ rezerwacja limitu → [klasyfikator wiadomości ∥ wyszukiwanie w bazie wiedzy]
 - Limit jest rezerwowany **przed** płatnymi wywołaniami. Odrzucenie i błąd go zwalniają.
 - Wiadomość jest przycinana do 1000 znaków.
 - Klasyfikator działa równolegle z wyszukiwaniem, żeby nie wydłużać czekania.
+- Awaria klasyfikatora (błąd, 5 s bez odpowiedzi, nierozpoznany werdykt) przepuszcza wiadomość, żeby nie blokować
+  czatu, ale powstaje raport `guardrail`. Awaria wyszukiwania wektorowego daje raport `search`.
 
 | Werdykt klasyfikatora      | Odpowiedź                                      | Limit     | Historia |
 | -------------------------- | ---------------------------------------------- | --------- | -------- |
@@ -32,6 +34,8 @@ rezerwacja limitu → [klasyfikator wiadomości ∥ wyszukiwanie w bazie wiedzy]
 
 - Model główny i zapasowy mają zgodny interfejs. Zapasowy włącza się sam, gdy główny zawiedzie **przed pierwszym
   znakiem odpowiedzi**. Później zmiana dałaby zlepek dwóch odpowiedzi, więc użytkownik widzi błąd.
+- Model zapasowy jest też klasyfikatorem, więc musi przyjmować `temperature` i odpowiadać **bez myślenia**: werdykt ma
+  limit 5 tokenów.
 - Bez skonfigurowanego modelu głównego czat od razu używa zapasowego.
 - Brak nazwy modelu to błąd konfiguracji: użytkownik go widzi, zamiast dostać po cichu gorszy wynik.
 - Myślenie i odpowiedź mają osobne budżety (`src/server/ai/budget.ts`). Model, który myśli za długo bez odpowiedzi,
