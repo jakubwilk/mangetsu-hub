@@ -54,8 +54,10 @@ export const createRagChatRoutes = (config: RagChatConfig) => {
     let context: Awaited<ReturnType<typeof buildPromptContext>>
     try {
       ;[verdict, context] = await Promise.all([
-        classifyMessage(searchQuery),
-        buildPromptContext(config, userId, searchQuery, sessionId),
+        classifyMessage(searchQuery, (err) => trace.report('guardrail', err)),
+        buildPromptContext(config, userId, searchQuery, sessionId, (err) =>
+          trace.report('search', err),
+        ),
       ])
     } catch (err) {
       await releaseRateLimit(userId, app, requestDate)

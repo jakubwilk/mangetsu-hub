@@ -1,7 +1,13 @@
 import { MAX_SOURCE_CHARS } from 'apps'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deleteDocument, hashContent, ingestDocument, listDocuments } from './ingest'
+import {
+  deleteDocument,
+  embedMissingChunks,
+  hashContent,
+  ingestDocument,
+  listDocuments,
+} from './ingest'
 
 const { db, tx, embedTextMock } = vi.hoisted(() => {
   const tx = {
@@ -14,6 +20,8 @@ const { db, tx, embedTextMock } = vi.hoisted(() => {
     embedTextMock: vi.fn(),
     db: {
       document: { findUnique: vi.fn(), update: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn() },
+      $queryRaw: vi.fn(),
+      $executeRaw: vi.fn(),
       $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<void>) => fn(tx)),
     },
   }
@@ -124,6 +132,38 @@ describe('ingestDocument', () => {
   ])('rejects %s with 400 before touching the database', async (_, overrides) => {
     await expect(ingestDocument({ ...input, ...overrides })).rejects.toMatchObject({ status: 400 })
     expect(db.document.findUnique).not.toHaveBeenCalled()
+  })
+})
+
+describe('embedMissingChunks', () => {
+  it('embeds only the chunks without a vector and leaves the documents alone', async () => {
+    db.$queryRaw.mockResolvedValue([
+      { id: 'c1', content: 'Jeny' },
+      { id: 'c2', content: 'PD' },
+    ])
+    const onProgress = vi.fn()
+
+    expect(await embedMissingChunks(onProgress)).toBe(2)
+
+    expect(db.$queryRaw.mock.calls[0]![0].join('')).toContain('WHERE embedding IS NULL')
+    expect(embedTextMock.mock.calls).toEqual([['Jeny'], ['PD']])
+    expect(db.$executeRaw.mock.calls.map(([, ...values]) => values)).toEqual([
+      ['[0.1,0.2]', 'c1'],
+      ['[0.1,0.2]', 'c2'],
+    ])
+    expect(onProgress).toHaveBeenLastCalledWith(2, 2)
+    expect(db.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('keeps the vectors saved before a failure', async () => {
+    db.$queryRaw.mockResolvedValue([
+      { id: 'c1', content: 'Jeny' },
+      { id: 'c2', content: 'PD' },
+    ])
+    embedTextMock.mockResolvedValueOnce([0.1]).mockRejectedValueOnce(new Error('down'))
+
+    await expect(embedMissingChunks()).rejects.toThrow('down')
+    expect(db.$executeRaw).toHaveBeenCalledTimes(1)
   })
 })
 

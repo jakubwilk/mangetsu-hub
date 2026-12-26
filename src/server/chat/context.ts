@@ -38,9 +38,15 @@ export const retrieveChunks = async (
   config: RagChatConfig,
   searchQuery: string,
   previousQuestion?: string,
+  onSearchError?: (err: unknown) => void,
 ) => {
   const search = (query: string, options: { limit?: number; expand?: boolean } = {}) =>
-    searchChunks(query, { app: config.app, expandQuery: config.expandQuery, ...options })
+    searchChunks(query, {
+      app: config.app,
+      expandQuery: config.expandQuery,
+      onError: onSearchError,
+      ...options,
+    })
 
   const results = await Promise.all([
     search(searchQuery),
@@ -56,6 +62,7 @@ export const buildPromptContext = async (
   userId: string,
   searchQuery: string,
   sessionId: string,
+  onSearchError?: (err: unknown) => void,
 ) => {
   const { conversationId, history: fullHistory } = await getRecentHistory(
     userId,
@@ -65,7 +72,7 @@ export const buildPromptContext = async (
   const history = fullHistory.map(trimAnswer)
 
   const previousQuestion = history.findLast((m) => m.role === 'user')?.content
-  const chunks = await retrieveChunks(config, searchQuery, previousQuestion)
+  const chunks = await retrieveChunks(config, searchQuery, previousQuestion, onSearchError)
 
   return {
     systemPrompt: config.buildSystemPrompt(searchQuery),

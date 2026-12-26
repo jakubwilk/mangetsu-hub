@@ -142,10 +142,11 @@ Działanie czatu i wyszukiwania: `spec/chat.md`, `spec/rag.md`. Tu tylko dostawc
 
 - **Model główny:** dowolny endpoint kompatybilny z OpenAI (`LLM_MAIN_AI_ENDPOINT` / `LLM_MAIN_AI_API_KEY` /
   `LLM_MAIN_AI_MODEL`), obecnie Mistral. Opcjonalny `LLM_MAIN_AI_REASONING_EFFORT` (puste = domyślne zachowanie modelu)
-- **Model zapasowy i klasyfikator wiadomości:** `LLM_FALLBACK_AI_*`, obecnie OVH AI Endpoints
-- **Embeddingi:** osobny endpoint z własnym kluczem (`LLM_AI_EMBEDDING_*`), obecnie OVH AI Endpoints
+- **Model zapasowy i klasyfikator wiadomości:** `LLM_FALLBACK_AI_*`, obecnie Mistral (`mistral-medium-2604`).
+  Wymagania wobec modelu: `spec/chat.md`
+- **Embeddingi:** osobny endpoint z własnym kluczem (`LLM_AI_EMBEDDING_*`), obecnie Mistral (1024 wymiary).
+  Zmiana modelu: `spec/rag.md`
 - Wszystkie przez pakiet `openai` z własnym `baseURL`. Każdy endpoint ma osobny URL w zmiennej env, nie hardkoduj
-- Token OVH ma TTL — na produkcji używaj service credentials, nie osobistego tokenu. OVH rozlicza per token
 - Limit rezerwuj **przed** płatnymi wywołaniami (LLM, embeddingi)
 
 ### Infrastruktura

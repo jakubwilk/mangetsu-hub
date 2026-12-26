@@ -120,6 +120,21 @@ describe('buildPromptContext', () => {
     expect(userMessage).toBe('### Dokument a\n### Dokument koszt\nJak awansować?')
   })
 
+  it('passes the search error callback to every search', async () => {
+    const onSearchError = vi.fn()
+    vi.mocked(getRecentHistory).mockResolvedValue({
+      conversationId: 'conv-1',
+      history: [{ role: 'user', content: 'Poprzednie pytanie' }],
+    })
+
+    await buildPromptContext(config, 'user-1', 'Pytanie', 'session-1', onSearchError)
+
+    expect(searchChunks).toHaveBeenCalledTimes(2)
+    for (const [, options] of vi.mocked(searchChunks).mock.calls) {
+      expect(options.onError).toBe(onSearchError)
+    }
+  })
+
   it('builds the system prompt from the current question', async () => {
     vi.mocked(getRecentHistory).mockResolvedValue({ conversationId: undefined, history: [] })
 

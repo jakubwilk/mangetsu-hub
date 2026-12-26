@@ -1,5 +1,5 @@
 import { ModelConfigError } from 'server/ai/model'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { searchChunks } from './search'
 
@@ -34,6 +34,10 @@ beforeEach(() => {
   findManyMock.mockResolvedValue([])
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('searchChunks', () => {
   it('returns an empty array without querying the database when the query has no usable tokens', async () => {
     const result = await searchChunks('a', { app: 'tutorials' })
@@ -42,10 +46,17 @@ describe('searchChunks', () => {
     expect(queryRawMock).not.toHaveBeenCalled()
   })
 
-  it('falls back to FTS + trigram results when the embedding call fails', async () => {
-    embedTextMock.mockResolvedValue(null)
+  it.each([
+    ['embedding call', () => embedTextMock.mockRejectedValue(new Error('down'))],
+    ['vector query', () => embedTextMock.mockResolvedValue([0.1])],
+    ['embedding timeout', () => embedTextMock.mockReturnValue(new Promise(() => {}))],
+  ])('falls back to FTS + trigram and reports a failed %s', async (_, arrange) => {
+    vi.useFakeTimers()
+    arrange()
+    const onError = vi.fn()
     queryRawMock.mockImplementation((strings: TemplateStringsArray) => {
       const sql = sqlOf(strings)
+      if (sql.includes('<=>')) return Promise.reject(new Error('different vector dimensions'))
       if (sql.includes('to_tsquery')) {
         return Promise.resolve([
           {
@@ -60,10 +71,12 @@ describe('searchChunks', () => {
       return Promise.resolve([])
     })
 
-    const result = await searchChunks('kolejka postów', { app: 'tutorials', limit: 5 })
+    const pending = searchChunks('kolejka postów', { app: 'tutorials', limit: 5, onError })
+    await vi.advanceTimersByTimeAsync(8000)
+    const result = await pending
 
-    expect(result).toHaveLength(1)
-    expect(result[0]!.id).toBe('c1')
+    expect(result.map((r) => r.id)).toEqual(['c1'])
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error))
   })
 
   it('rejects instead of falling back when the embedding model is not configured', async () => {
@@ -98,6 +111,7 @@ describe('searchChunks', () => {
 
   it('ranks a chunk found by both FTS and embedding search above one found by only one source', async () => {
     embedTextMock.mockResolvedValue([0.1, 0.2, 0.3])
+    const onError = vi.fn()
     queryRawMock.mockImplementation((strings: TemplateStringsArray) => {
       const sql = sqlOf(strings)
       if (sql.includes('to_tsquery')) {
@@ -125,13 +139,14 @@ describe('searchChunks', () => {
       return Promise.resolve([])
     })
 
-    const result = await searchChunks('kolejka', { app: 'tutorials', limit: 5 })
+    const result = await searchChunks('kolejka', { app: 'tutorials', limit: 5, onError })
     const ids = result.map((r) => r.id)
 
     expect(ids).toContain('fts-only')
     expect(ids).toContain('embed-only')
     // Embedding results carry 2x RRF weight, so at equal rank position they should outrank FTS-only hits.
     expect(ids.indexOf('embed-only')).toBeLessThan(ids.indexOf('fts-only'))
+    expect(onError).not.toHaveBeenCalled()
   })
 
   it('expands results with every remaining chunk of a document that has more than one hit', async () => {

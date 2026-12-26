@@ -48,16 +48,25 @@ describe('classifyMessage', () => {
     await expect(classifyMessage('Jak zdobyć PD za awans rangi?')).resolves.toBe('ok')
   })
 
-  it('treats an unrecognised answer as ok', async () => {
-    createMock.mockResolvedValue(completionWith('Nie jestem pewien'))
+  it.each([
+    ['an unrecognised answer', 'Nie jestem pewien'],
+    ['an empty answer', ''],
+    ['thinking parts without an answer', [{ type: 'thinking', thinking: [] }]],
+  ])('treats %s as ok and reports it', async (_, content) => {
+    const onError = vi.fn()
+    createMock.mockResolvedValue({ choices: [{ message: { content } }] })
 
-    await expect(classifyMessage('Pytanie testowe')).resolves.toBe('ok')
+    await expect(classifyMessage('Pytanie testowe', onError)).resolves.toBe('ok')
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error))
   })
 
-  it('fails open (returns ok) when the classifier call rejects', async () => {
-    createMock.mockRejectedValue(new Error('OVH endpoint unavailable'))
+  it('fails open (returns ok) and reports when the classifier call rejects', async () => {
+    const err = new Error('endpoint unavailable')
+    const onError = vi.fn()
+    createMock.mockRejectedValue(err)
 
-    await expect(classifyMessage('Jakiekolwiek pytanie')).resolves.toBe('ok')
+    await expect(classifyMessage('Jakiekolwiek pytanie', onError)).resolves.toBe('ok')
+    expect(onError).toHaveBeenCalledExactlyOnceWith(err)
   })
 
   it('rejects instead of failing open when the model is not configured', async () => {
@@ -67,13 +76,26 @@ describe('classifyMessage', () => {
     expect(createMock).not.toHaveBeenCalled()
   })
 
-  it('fails open (returns ok) when the classifier call exceeds the timeout', async () => {
+  it('reports nothing after a successful call, also once the timeout has passed', async () => {
     vi.useFakeTimers()
+    const onError = vi.fn()
+    createMock.mockResolvedValue(completionWith('OK'))
+
+    await classifyMessage('Pytanie testowe', onError)
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('fails open (returns ok) and reports when the classifier call exceeds the timeout', async () => {
+    vi.useFakeTimers()
+    const onError = vi.fn()
     createMock.mockReturnValue(new Promise(() => {})) // never resolves
 
-    const result = classifyMessage('Pytanie testowe')
+    const result = classifyMessage('Pytanie testowe', onError)
     await vi.advanceTimersByTimeAsync(5000)
 
     await expect(result).resolves.toBe('ok')
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error))
   })
 })

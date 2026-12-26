@@ -48,8 +48,16 @@ const CASES: EvalCase[] = [
 
 const BASELINE_PATH = path.join(process.cwd(), 'scripts', '.rag-eval-baseline.json')
 
+let searchErrors = 0
+
+// The search survives without vectors, which would make a broken embedding setup look like a result.
+const onSearchError = (err: unknown) => {
+  searchErrors++
+  console.error(`    Awaria wyszukiwania wektorowego: ${err instanceof Error ? err.message : err}`)
+}
+
 const runCase = async ({ question, previousQuestion }: EvalCase): Promise<EvalResult> => {
-  const chunks = await retrieveChunks(tutorialsChat, question, previousQuestion)
+  const chunks = await retrieveChunks(tutorialsChat, question, previousQuestion, onSearchError)
   return {
     question,
     chunkIds: chunks.map((c) => c.id),
@@ -101,6 +109,12 @@ const main = async () => {
     console.log(`  [${status}] ${result.question} → ${result.titles.join(', ')}`)
     if (missing.length) console.warn(`    Brak oczekiwanych: ${missing.join(', ')}`)
     if (diff) console.warn(`    ${diff}`)
+  }
+
+  if (searchErrors) {
+    throw new Error(
+      `Wyszukiwanie wektorowe zawiodło ${searchErrors} razy — wynik jest niemiarodajny.`,
+    )
   }
 
   if (save) {

@@ -31,6 +31,9 @@ walidacja → normalizacja → skrót
 - Normalizacja ujednolica końce linii i puste wiersze oraz zostawia dokładnie jeden nagłówek `#` na górze. Ta sama
   treść zawsze daje ten sam skrót.
 - Embeddingi powstają **przed** transakcją, żeby awaria usługi nie zostawiła dokumentu zapisanego w połowie.
+- **Zmiana modelu embeddingów wymaga przeliczenia wszystkich wektorów**, bo wektorów dwóch modeli nie da się porównać.
+  Migracja je czyści i w razie potrzeby zmienia wymiar kolumny, a `pnpm rag:embed` liczy od nowa. `rag:load` tego nie
+  zrobi, bo pomija niezmienione dokumenty.
 - `updatedAt` mówi o ostatniej zmianie dokumentu, nie o ostatniej synchronizacji.
 
 ## Wątki forum
@@ -76,8 +79,8 @@ aktualną treść. Inaczej najbliższa synchronizacja skasowałaby poprawki.
 1. **Pełny tekst:** wszystkie słowa, a przy zbyt małej liczbie trafień dowolne z nich. Synonimy apki dotyczą tylko
    tej metody.
 2. **Podobieństwo znaków** (trigramy): literówki i odmiana, z połową wagi pełnego tekstu.
-3. **Embeddingi:** z podwójną wagą, bo pytania rzadko powtarzają słowa poradnika. Po 8 s bez odpowiedzi wynik
-   powstaje bez nich.
+3. **Embeddingi:** z podwójną wagą, bo pytania rzadko powtarzają słowa poradnika. Po błędzie albo
+   8 s bez odpowiedzi wynik powstaje bez nich, a awaria jest zgłaszana (`onError`), bo inaczej byłaby niewidoczna.
 
 Listy łączy Reciprocal Rank Fusion, czyli pozycje zamiast nieporównywalnych wyników.
 
@@ -91,7 +94,10 @@ część odpowiedzi, a bez budżetu szerokie pytanie zalałoby model tekstem.
 | --------------------------- | ----------------------------------------------------------------------------- |
 | `pnpm rag:dump <plik.json>` | zrzut dokumentów bez wektorów                                                 |
 | `pnpm rag:load <plik.json>` | wczytanie zrzutu; niezmienione dokumenty są pomijane                          |
+| `pnpm rag:embed`            | embeddingi dla chunków, które ich nie mają; można przerwać i wznowić          |
 | `pnpm rag:eval --save`      | zapis wyniku bazowego wyszukiwania                                            |
 | `pnpm rag:eval`             | porównanie z wynikiem bazowym; zgłasza różnice i brak oczekiwanych dokumentów |
+
+`rag:eval` kończy się błędem, gdy zawiedzie wyszukiwanie wektorowe, i nie zapisuje wtedy wyniku bazowego.
 
 Przed zmianą chunkingu, wyszukiwania albo synonimów zapisz wynik bazowy, a po zmianie go porównaj.
