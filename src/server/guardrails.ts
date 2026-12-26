@@ -1,5 +1,6 @@
 import { openai } from './ai'
 import { ModelConfigError, requireModel } from './ai/model'
+import { withTimeout } from './ai/timeout'
 
 export type MessageVerdict = 'ok' | 'injection' | 'language'
 
@@ -31,22 +32,26 @@ const classify = async (message: string): Promise<MessageVerdict> => {
     max_tokens: 5,
   })
 
-  const answer = completion.choices[0]?.message?.content?.trim().toUpperCase() ?? ''
+  // Reasoning models may answer with an array of parts, despite the SDK types.
+  const content: unknown = completion.choices[0]?.message?.content
+  const answer = typeof content === 'string' ? content.trim().toUpperCase() : ''
   if (answer.startsWith('INJECTION')) return 'injection'
   if (answer.startsWith('JEZYK') || answer.startsWith('JĘZYK')) return 'language'
-  return 'ok'
+  if (answer.startsWith('OK')) return 'ok'
+  throw new Error(`Unrecognised classifier answer: "${answer}"`)
 }
 
-// Fail-open: a timed-out or failed classification call lets the message through
+// Fail-open: a timed-out, failed or unrecognised classification lets the message through
 // rather than blocking the chat, consistent with the embedding fallback in search.ts.
-export const classifyMessage = async (message: string): Promise<MessageVerdict> => {
-  const timeout = new Promise<'ok'>((resolve) =>
-    setTimeout(() => resolve('ok'), GUARDRAIL_TIMEOUT_MS),
+// `onError` hears about it, because a dead filter is otherwise invisible.
+export const classifyMessage = (
+  message: string,
+  onError?: (err: unknown) => void,
+): Promise<MessageVerdict> =>
+  withTimeout(classify(message), GUARDRAIL_TIMEOUT_MS, 'Message classification').catch(
+    (err: unknown): MessageVerdict => {
+      if (err instanceof ModelConfigError) throw err
+      onError?.(err)
+      return 'ok'
+    },
   )
-
-  const verdict = classify(message).catch((err: unknown): MessageVerdict => {
-    if (err instanceof ModelConfigError) throw err
-    return 'ok'
-  })
-  return Promise.race([verdict, timeout])
-}
