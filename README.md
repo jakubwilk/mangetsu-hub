@@ -36,13 +36,13 @@ pnpm rag:load <zrzut.json>         # 5. Baza wiedzy ze zrzutu (treści nie ma w 
 pnpm dev                           # 6. Serwer deweloperski
 ```
 
-| Polecenie                                         | Działanie                                      |
-| ------------------------------------------------- | ---------------------------------------------- |
-| `pnpm test`, `pnpm test:watch`                    | testy                                          |
-| `pnpm lint`, `pnpm lint:fix`                      | ESLint                                         |
-| `pnpm format`, `pnpm format:check`                | Prettier                                       |
-| `pnpm build`, `pnpm start`                        | wersja produkcyjna                             |
-| `pnpm rag:dump`, `pnpm rag:load`, `pnpm rag:eval` | baza wiedzy, opis w [spec/rag.md](spec/rag.md) |
+| Polecenie                                            | Działanie                                      |
+| ---------------------------------------------------- | ---------------------------------------------- |
+| `pnpm test`, `pnpm test:watch`                       | testy                                          |
+| `pnpm lint`, `pnpm lint:fix`                         | ESLint                                         |
+| `pnpm format`, `pnpm format:check`                   | Prettier                                       |
+| `pnpm build`, `pnpm start`                           | wersja produkcyjna                             |
+| `pnpm rag:dump`, `rag:load`, `rag:embed`, `rag:eval` | baza wiedzy, opis w [spec/rag.md](spec/rag.md) |
 
 ## Dokumentacja
 
