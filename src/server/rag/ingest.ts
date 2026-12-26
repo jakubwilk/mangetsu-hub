@@ -24,6 +24,8 @@ export interface IngestResult {
   chunks: number
 }
 
+const embedAsVector = async (text: string) => `[${(await embedText(text)).join(',')}]`
+
 export const hashContent = (markdown: string): string =>
   createHash('sha256').update(markdown).digest('hex')
 
@@ -77,7 +79,7 @@ export const ingestDocument = async (input: DocumentInput): Promise<IngestResult
   // leave the document half-written (old chunks deleted, new ones without vectors).
   const vectors: string[] = []
   for (const chunk of chunks) {
-    vectors.push(`[${(await embedText(chunk.content)).join(',')}]`)
+    vectors.push(await embedAsVector(chunk.content))
   }
 
   await db.$transaction(
@@ -107,6 +109,22 @@ export const ingestDocument = async (input: DocumentInput): Promise<IngestResult
   )
 
   return { changed: true, chunks: chunks.length }
+}
+
+// For a change of the embedding model: vectors of two models cannot be compared, so its migration
+// clears them all and this computes them again without touching the documents.
+export const embedMissingChunks = async (
+  onProgress?: (done: number, total: number) => void,
+): Promise<number> => {
+  const chunks = await db.$queryRaw<{ id: string; content: string }[]>`
+    SELECT id, content FROM chunks WHERE embedding IS NULL ORDER BY id
+  `
+  for (const [i, { id, content }] of chunks.entries()) {
+    const vector = await embedAsVector(content)
+    await db.$executeRaw`UPDATE chunks SET embedding = ${vector}::vector WHERE id = ${id}`
+    onProgress?.(i + 1, chunks.length)
+  }
+  return chunks.length
 }
 
 // Chunks go with the document (onDelete: Cascade).

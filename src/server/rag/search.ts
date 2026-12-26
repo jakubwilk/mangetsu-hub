@@ -1,5 +1,6 @@
 import { embedText } from 'server/ai/embeddings'
 import { ModelConfigError } from 'server/ai/model'
+import { withTimeout } from 'server/ai/timeout'
 import { db } from 'server/db'
 
 import { SECTION_SEPARATOR } from './chunker'
@@ -205,6 +206,9 @@ const expandHits = async (results: SearchResult[]): Promise<SearchResult[]> => {
   return [...results, ...expanded]
 }
 
+// A cold start can be slow, and FTS with context expansion is an acceptable fallback.
+const EMBEDDING_TIMEOUT_MS = 8000
+
 interface SearchOptions {
   app: string
   limit?: number
@@ -212,11 +216,13 @@ interface SearchOptions {
   expandQuery?: (query: string) => string
   // Off for supplementary searches: pulling in whole documents there buries the main question.
   expand?: boolean
+  // Hears about a failed vector search the results survived on FTS alone.
+  onError?: (err: unknown) => void
 }
 
 export const searchChunks = async (
   query: string,
-  { app, limit = 5, expandQuery = (q) => q, expand = true }: SearchOptions,
+  { app, limit = 5, expandQuery = (q) => q, expand = true, onError }: SearchOptions,
 ): Promise<SearchResult[]> => {
   const tokens = tokenize(expandQuery(query))
   if (tokens.length === 0) return []
@@ -236,19 +242,14 @@ export const searchChunks = async (
   const tsOrQuery = ftsTokens.map((t) => `${t}:*`).join(' | ')
 
   // FTS (AND), trigram, and embedding run in parallel.
-  // Embedding is capped at 8 s — a cold start can be slow and FTS+context expansion
-  // provides an acceptable fallback.
-  const embeddingTimeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000))
   const [andResults, trigramResults, queryEmbedding] = await Promise.all([
     runFts(app, tsAndQuery, fetchLimit).catch(() => [] as SearchResult[]),
     runTrigram(app, query, fetchLimit),
-    Promise.race([
-      embedText(query).catch((err: unknown) => {
-        if (err instanceof ModelConfigError) throw err
-        return null
-      }),
-      embeddingTimeout,
-    ]),
+    withTimeout(embedText(query), EMBEDDING_TIMEOUT_MS, 'Query embedding').catch((err: unknown) => {
+      if (err instanceof ModelConfigError) throw err
+      onError?.(err)
+      return null
+    }),
   ])
 
   // Resolve FTS results (OR fallback if AND returned too few)
@@ -266,7 +267,10 @@ export const searchChunks = async (
   if (!queryEmbedding) return finalize(ftsResults.slice(0, limit))
 
   const embeddingResults = await runEmbedding(app, queryEmbedding, fetchLimit).catch(
-    () => [] as SearchResult[],
+    (err: unknown) => {
+      onError?.(err)
+      return [] as SearchResult[]
+    },
   )
 
   const merged = mergeHybrid(ftsResults, embeddingResults, limit)
