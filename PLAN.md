@@ -22,20 +22,6 @@ znika, trwałe decyzje przechodzą do [spec/](spec/README.md), a przebieg prac z
 - [ ] Przy otwartym oknie modalnym kliknięcie „X” w powiadomieniu zamyka okno, a powiadomienie zostaje. Radix traktuje
       je jako kliknięcie w tło
 
-## Zmiana dostawcy modeli (2026-12-26)
-
-Embeddingi mają teraz 1024 wymiary zamiast 4096, a ciche awarie klasyfikatora i wyszukiwania wektorowego są zgłaszane.
-Przed wdrożeniem próba na lokalnej kopii bazy wiedzy: 14/14 pytań z `rag:eval` trafia w oczekiwany dokument.
-
-- [x] Embeddingi jako `float`, migracja kolumny, `pnpm rag:embed`
-- [x] Raporty `guardrail` i `search`, `rag:eval` zgłasza awarię wektorów
-- [x] Testy, próba na kopii bazy, dokumentacja
-- [ ] Produkcja, poza porą nocnej synchronizacji: kopia bazy → migracja → `rag:embed` → nowe zmienne razem z kodem.
-      Kluczy starego dostawcy nie usuwać przed końcem kontroli
-- [ ] Kontrola na produkcji: zwykłe pytanie, wiadomość po angielsku, próba przejęcia instrukcji, brak raportów
-      `guardrail` i `search`
-- [ ] Nowy wynik bazowy `rag:eval --save` (obecny ma nieaktualne identyfikatory)
-
 ## Odłożone
 
 - Framework agentowy (z podglądem kroków agenta) dopiero przy pierwszej mini-apce, która będzie agentem. Wymaga zgody na
