@@ -159,7 +159,13 @@ describe('POST /api/tutorials/chat', () => {
     const res = await post()
 
     expect(res.headers.get('Content-Type')).toBe('text/event-stream')
-    expect(mocks.buildPromptContext).toHaveBeenCalledWith(config, 'u1', 'Jak zdobyć PD?', 's1')
+    expect(mocks.buildPromptContext).toHaveBeenCalledWith(
+      config,
+      'u1',
+      'Jak zdobyć PD?',
+      's1',
+      expect.any(Function),
+    )
     expect(mocks.createChatStream).toHaveBeenCalledWith(
       expect.objectContaining({
         app: 'tutorials',
@@ -170,6 +176,31 @@ describe('POST /api/tutorials/chat', () => {
     )
     expect(mocks.release).not.toHaveBeenCalled()
     expect(mocks.reportError).not.toHaveBeenCalled()
+  })
+
+  it('answers normally but reports a filter or vector search that failed on the way', async () => {
+    const filterError = new Error('filter down')
+    const searchError = new Error('vectors down')
+    mocks.classifyMessage.mockImplementation(async (_message, onError) => {
+      onError(filterError)
+      return 'ok'
+    })
+    mocks.buildPromptContext.mockImplementation(async (...args) => {
+      args[4](searchError)
+      return { systemPrompt: '', userMessage: '', history: [], conversationId: undefined }
+    })
+
+    const res = await post()
+
+    expect(res.status).toBe(200)
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ step: 'guardrail' }),
+      filterError,
+    )
+    expect(mocks.reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ step: 'search' }),
+      searchError,
+    )
   })
 
   it('reserves against the app’s own daily limit when it sets one', async () => {
